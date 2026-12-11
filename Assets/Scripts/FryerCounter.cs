@@ -31,6 +31,7 @@ public class FryerCounter : StorageStation
             { ItemType.ChickenRaw, ItemType.ChickenCooked },
             { ItemType.ShrimpRaw, ItemType.ShrimpCooked },
             { ItemType.DonutRaw, ItemType.DonutCooked },
+            { ItemType.OnionRingsRaw, ItemType.OnionRingsCooked },
         };
 
     public override bool CanInteractWith(PlayerControl player)
@@ -66,7 +67,7 @@ public class FryerCounter : StorageStation
         {
             if (!Fries.ContainsKey(player.heldItem.type))
             {
-                Show(player, "Place fries, chicken, shrimp or donut dough in the fryer");
+                Show(player, "Place fries, chicken, shrimp, onion rings or donut dough in the fryer");
                 return;
             }
 
@@ -98,7 +99,7 @@ public class FryerCounter : StorageStation
         {
             SetBurnSizzle(true, 0f);
             cookingTimer -= Time.deltaTime * CookRate(cookingPlayer);
-            SetCookRing(cookingUIImage, 1f - cookingTimer / cookingTime, new Color(0.45f, 1f, 0.4f));
+            SetCookRing(cookingUIImage, 1f - cookingTimer / cookingTime, new Color(0.2f, 0.85f, 0.25f));
 
             if (cookingTimer <= 0f)
             {
@@ -138,7 +139,7 @@ public class FryerCounter : StorageStation
         ShowCookingUI(true);
         ThrobFood(storedItemVisualizer, 1f - overcookTimer / overcookTime);
         SetCookRing(cookingUIImage, overcookTimer / overcookTime,
-            Color.Lerp(new Color(1f, 0.3f, 0.2f), Color.white, Mathf.PingPong(Time.time * 4f, 1f)));
+            Color.Lerp(new Color(1f, 0.3f, 0.2f), new Color(1f, 0.85f, 0.2f), 0.5f + 0.5f * GameSettings.Wave(12f)));
 
         if (burnSmoke != null)
         {

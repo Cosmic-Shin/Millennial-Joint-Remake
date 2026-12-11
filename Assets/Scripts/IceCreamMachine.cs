@@ -99,7 +99,7 @@ public class IceCreamMachine : BaseStation, IInteractable
     {
         isSelectingIceCream = true;
 
-        QueuedOrder urgent = OrderManager.Instance != null
+        QueuedOrder urgent = GameSettings.Hints && OrderManager.Instance != null
             ? OrderManager.Instance.MostUrgentOrder(currentPlayer, dish => System.Array.IndexOf(iceCreamOrders, dish) >= 0)
             : null;
         suggestedIceCreamIndex = urgent != null ? System.Array.IndexOf(iceCreamOrders, urgent.item.type) : -1;

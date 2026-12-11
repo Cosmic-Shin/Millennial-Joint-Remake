@@ -111,10 +111,28 @@ public class GameModeSelector : MonoBehaviour
             speedModeDesc.text = $"Reach ${om.speedModeQuota:0} as fast as you can";
 
         if (versusModeDesc != null)
-            versusModeDesc.text = $"{Duration(om.versusModeDuration)} head to head. Most money wins!";
+            versusModeDesc.text = $"{Duration(om.versusModeDuration)}, most money wins";
 
         if (storyModeDesc != null)
-            storyModeDesc.text = $"2 players. Chapter {StoryMode.UnlockedCount} of {StoryMode.Chapters.Length}, {StoryMode.TotalStars}/{StoryMode.Chapters.Length * 3} stars";
+            storyModeDesc.text = StoryMode.HardUnlocked
+                ? $"{StoryMode.TotalStars}/{StoryMode.MaxStars} stars, Hard {StoryMode.TotalHardStars}/{StoryMode.MaxHardStars}"
+                : $"Chapter {StoryMode.UnlockedCount} of {StoryMode.Chapters.Length}, {StoryMode.TotalStars}/{StoryMode.MaxStars} stars";
+
+        // Auto-size would shrink each line on its own; fit all four at the size of the longest so they match.
+        TMP_Text[] descs = { timeModeDesc, speedModeDesc, versusModeDesc, storyModeDesc };
+        float size = float.MaxValue;
+        foreach (TMP_Text d in descs)
+            if (d != null)
+            {
+                d.enableAutoSizing = false;
+                d.fontSize = d.fontSizeMax;
+                float width = d.GetPreferredValues(d.text).x;
+                float fit = width > 0f ? d.fontSizeMax * d.rectTransform.rect.width / width * 0.97f : d.fontSizeMax;
+                size = Mathf.Min(size, Mathf.Clamp(fit, d.fontSizeMin, d.fontSizeMax));
+            }
+        foreach (TMP_Text d in descs)
+            if (d != null)
+                d.fontSize = size;
     }
 
     private void SelectArcadeMode(OrderManager.GameMode mode)
@@ -292,15 +310,15 @@ public class GameModeSelector : MonoBehaviour
             modePanel.SetActive(true);
     }
 
-    private void StartMode(OrderManager.GameMode mode)
+    private void StartMode(OrderManager.GameMode mode, bool noteShown = false)
     {
         if (modePanel != null)
             modePanel.SetActive(false);
 
-        // A chapter's note only plays the first time, so Retry goes straight back in.
-        if (StoryMode.IsActive && StoryScenePanel.Instance != null && !StoryScenePanel.HasSeen(StoryMode.CurrentIndex))
+        // Every story run opens with the chapter's note; its Skip button jumps straight in.
+        if (StoryMode.IsActive && StoryScenePanel.Instance != null && !noteShown)
         {
-            StoryScenePanel.Instance.Show(StoryMode.CurrentIndex, () => StartMode(mode));
+            StoryScenePanel.Instance.Show(StoryMode.CurrentIndex, () => StartMode(mode, true));
             return;
         }
 
@@ -309,6 +327,7 @@ public class GameModeSelector : MonoBehaviour
         MatchRules.Instance?.Apply(mode);
         StoryMode.ApplyRules(OrderManager.Instance);
         OrderManager.Instance?.SetGameMode(mode);
+        OrderUIManager.Instance?.SetHardLook(StoryMode.IsHard);
         if (StoryMode.IsActive && SelectFlow.Instance != null)
             SelectFlow.Instance.PlayChapterIntro();
 

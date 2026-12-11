@@ -1,2 +1,6 @@
-# Millennial Burger Joint Simulator
-Millennial Burger Joint Simulator is a fast-paced cooperative cooking game set in a vibrant, quirky restaurant where players work together to prepare and serve trendy, Instagram-worthy burgers, fries, and drinks. The game combines time management, coordination, and humor as players chop, grill, plate, and deliver dishes while dealing with chaotic kitchen hazards and eccentric customers. Its unique millennial aesthetic features oversized burgers with knives on top, fries served on newspaper, and playful, whimsical environments that make cooking feel both fun and frantic.
+# Big Bang Burgers
+Big Bang Burgers is a fast-paced 2-player cooking game set in a diner at the edge of the galaxy. Chefs cook, plate and serve burgers, fries, donuts, drinks and ice cream to a queue of hungry aliens, including impatient Hasty customers and big-tipping VIPs. They do it across floating islands, shuttles and asteroid kitchens full of hazards like gravity pads, breaking bridges and moving platforms.
+
+Play the six-chapter Story Mode (with a Hard mode and star-unlocked cosmetics), or Time, Speed and Versus matches on any map you've opened. Credits for music, sounds, fonts and art are in the game under Credits on the title screen.
+
+(Originally prototyped as *Millennial Burger Joint Simulator*.)

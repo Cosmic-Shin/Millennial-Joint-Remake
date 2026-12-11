@@ -76,17 +76,45 @@ public class SelectFlow : MonoBehaviour
     private readonly int[] lastVertical = new int[2];
     private readonly Animator[] previews = new Animator[2];
     private int mapIndex;
+    private const int BackCard = -1; // mapIndex when the Back arrow is selected
     private Action onDone, onBack;
     private int openedFrame;
+
+    private Vector3[] pivotScales;
 
     private void Awake()
     {
         Instance = this;
+        pivotScales = Array.ConvertAll(previewPivots, p => p != null ? p.localScale : Vector3.one);
         foreach (Button b in backButtons)
             if (b != null)
                 b.onClick.AddListener(Back);
         HideAll();
     }
+
+#if UNITY_EDITOR
+    // Every CosmeticDefinition asset in the project shows up in the select screen: new ones are appended
+    // to the list automatically (save the scene afterwards so builds get them too).
+    private void OnValidate() => UnityEditor.EditorApplication.delayCall += AddMissingCosmetics;
+
+    private void AddMissingCosmetics()
+    {
+        if (this == null)
+            return;
+        cosmetics ??= new CosmeticDefinition[0];
+        CosmeticDefinition[] missing = UnityEditor.AssetDatabase.FindAssets("t:CosmeticDefinition")
+            .Select(g => UnityEditor.AssetDatabase.LoadAssetAtPath<CosmeticDefinition>(UnityEditor.AssetDatabase.GUIDToAssetPath(g)))
+            .Where(c => c != null && !cosmetics.Contains(c))
+            .OrderBy(c => c.slot).ThenBy(c => c.name)
+            .ToArray();
+        if (missing.Length == 0)
+            return;
+        cosmetics = cosmetics.Concat(missing).ToArray();
+        UnityEditor.EditorUtility.SetDirty(this);
+        if (!Application.isPlaying && gameObject.scene.IsValid())
+            UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(gameObject.scene);
+    }
+#endif
 
     public void Open(Action done, Action back)
     {
@@ -99,7 +127,12 @@ public class SelectFlow : MonoBehaviour
 
         for (int i = 0; i < 2; i++)
             if (GameSession.Players[i].character == null)
-                GameSession.Players[i].character = characters[i % characters.Length];
+                LoadChoice(i); // first open since launch: last saved chef and outfit
+
+        foreach (GameSession.PlayerChoice choice in GameSession.Players)
+            foreach (var pair in choice.cosmetics.ToList())
+                if (!StoryMode.IsCosmeticUnlocked(pair.Value))
+                    choice.cosmetics.Remove(pair.Key);
 
         mapIndex = StoryMode.IsActive
             ? Mathf.Max(0, Array.FindIndex(maps, m => m.layoutName == StoryMode.Current.layoutName))
@@ -121,9 +154,16 @@ public class SelectFlow : MonoBehaviour
         cosmeticPanel.SetActive(step == Step.Cosmetics);
         mapPanel.SetActive(step == Step.Map);
         previewCamera.enabled = step == Step.Character || step == Step.Cosmetics;
+        if (step == Step.Map)
+            LayoutLastMapRow();
         float x = step == Step.Cosmetics ? cosmeticPivotX : characterPivotX;
         for (int i = 0; i < previewPivots.Length; i++)
+        {
             previewPivots[i].localPosition = new Vector3(i == 0 ? -x : x, 0f, 0f);
+            // A ready-up emote shouldn't carry over and dive into the other chef on the next screen.
+            if (previews[i] != null)
+                previews[i].Rebind();
+        }
         foreach (PlayerControl p in players)
         {
             p.ResetMenuStep();
@@ -195,7 +235,10 @@ public class SelectFlow : MonoBehaviour
         if (p.IsDropItemPressed())
         {
             if (ready[i])
+            {
                 ready[i] = false;
+                AudioManager.Instance?.PlayNopeSFX();
+            }
             else
                 Back();
             return;
@@ -209,12 +252,15 @@ public class SelectFlow : MonoBehaviour
             if (horizontal != 0)
                 CycleCharacter(i, horizontal);
             if (p.IsPrimaryActionPressed())
-                ready[i] = true;
+                SetReady(i);
             return;
         }
 
         if (vertical != 0)
+        {
             row[i] = (row[i] + vertical + ReadyRow + 1) % (ReadyRow + 1);
+            AudioManager.Instance?.PlayChalkHoverSFX();
+        }
 
         if (horizontal != 0 && row[i] < Slots.Length)
             CycleCosmetic(i, Slots[row[i]], horizontal);
@@ -223,24 +269,40 @@ public class SelectFlow : MonoBehaviour
         {
             if (row[i] == RandomizeRow) Randomize(i);
             else if (row[i] == ResetRow) ResetCosmetics(i);
-            else ready[i] = true;
+            else SetReady(i);
         }
     }
 
     private void MapInput(PlayerControl p)
     {
-        int count = StoryMode.IsActive ? maps.Length : maps.Length + 1; // no Random card in Story
+        int count = maps.Length + 1; // the last card is Random, or the Hard Mode switch in Story
         int horizontal = p.GetMenuStep();
         int vertical = VerticalPressed(p, p.playerNumber - 1);
-        if (horizontal != 0)
-            mapIndex = (mapIndex + horizontal + count) % count;
-        if (vertical != 0)
-            mapIndex = Mathf.Clamp(mapIndex + vertical * mapColumns, 0, count - 1);
+        int before = mapIndex;
+        if (mapIndex == BackCard)
+        {
+            if (horizontal != 0 || vertical > 0)
+                mapIndex = 0;
+        }
+        else
+        {
+            if (horizontal != 0)
+                mapIndex = (mapIndex + horizontal + count) % count;
+            if (vertical < 0 && mapIndex < mapColumns)
+                mapIndex = BackCard; // up from the top row reaches the Back arrow
+            else if (vertical != 0)
+                mapIndex = Mathf.Clamp(mapIndex + vertical * mapColumns, 0, count - 1);
+        }
+        if (mapIndex != before)
+            AudioManager.Instance?.PlayChalkHoverSFX();
 
         if (p.IsDropItemPressed())
             Back();
         else if (p.IsPrimaryActionPressed())
-            Finish();
+        {
+            if (mapIndex == BackCard) Back();
+            else Finish();
+        }
     }
 
     // Mouse click on a map card.
@@ -268,8 +330,34 @@ public class SelectFlow : MonoBehaviour
     private bool CardLocked(int card)
     {
         if (card >= maps.Length)
-            return false; // Random
+            return StoryMode.IsActive && !StoryMode.HardUnlocked; // Hard Mode switch (Random is always open)
         return StoryMode.IsActive ? !StoryMode.IsUnlocked(ChapterOf(card)) : !StoryMode.IsMapOpen(maps[card].layoutName);
+    }
+
+    // Chef and outfit are saved per player by asset name, so they come back next launch.
+    private static string ChefKey(int i) => "Chef_P" + (i + 1);
+    private static string OutfitKey(int i) => "Outfit_P" + (i + 1);
+
+    private void SaveChoice(int i)
+    {
+        GameSession.PlayerChoice choice = GameSession.Players[i];
+        PlayerPrefs.SetString(ChefKey(i), choice.character != null ? choice.character.name : "");
+        PlayerPrefs.SetString(OutfitKey(i), string.Join(",", choice.cosmetics.Values.Where(c => c != null).Select(c => c.name)));
+    }
+
+    private void LoadChoice(int i)
+    {
+        GameSession.PlayerChoice choice = GameSession.Players[i];
+        string chef = PlayerPrefs.GetString(ChefKey(i), "");
+        choice.character = characters.FirstOrDefault(c => c != null && c.name == chef) ?? characters[i % characters.Length];
+
+        choice.cosmetics.Clear();
+        foreach (string item in PlayerPrefs.GetString(OutfitKey(i), "").Split(','))
+        {
+            CosmeticDefinition cosmetic = cosmetics.FirstOrDefault(c => c != null && c.name == item);
+            if (cosmetic != null) // unknown names (removed items) are skipped; locked ones are dropped just below
+                choice.cosmetics[cosmetic.slot] = cosmetic;
+        }
     }
 
     private void Finish()
@@ -285,11 +373,23 @@ public class SelectFlow : MonoBehaviour
             return;
         }
 
+        if (StoryMode.IsActive && mapIndex >= maps.Length)
+        {
+            StoryMode.HardSelected = !StoryMode.HardSelected;
+            AudioManager.Instance?.PlayChapterUnlockSFX();
+            StartCoroutine(VisualFx.Pop(mapCards[mapIndex].transform, 1.25f, 0.2f, mapCards[mapIndex].transform.localScale));
+            return;
+        }
+
         if (StoryMode.IsActive)
             StoryMode.CurrentIndex = ChapterOf(mapIndex);
 
         GameSession.Map = mapIndex < maps.Length ? maps[mapIndex] : null;
         MapSelector.Instance?.Choose(GameSession.Map);
+        SaveChoice(0);
+        SaveChoice(1);
+        PlayerPrefs.Save();
+        Achievements.OnMatchStart(GameSession.Players);
 
         foreach (PlayerControl p in players)
             p.GetComponent<ChefVisual>()?.ApplyFromSession();
@@ -304,12 +404,14 @@ public class SelectFlow : MonoBehaviour
         int index = Array.IndexOf(characters, choice.character);
         choice.character = characters[(index + dir + characters.Length) % characters.Length];
         RebuildPreview(i);
+        Bounce(i, 0.55f);
+        StartCoroutine(VisualFx.Pop(chefNameTexts[i].transform, 1.25f, 0.2f));
     }
 
     private List<CosmeticDefinition> Options(CosmeticSlot slot)
     {
         var list = new List<CosmeticDefinition> { null };
-        list.AddRange(cosmetics.Where(c => c.slot == slot));
+        list.AddRange(cosmetics.Where(c => c.slot == slot && StoryMode.IsCosmeticUnlocked(c)));
         return list;
     }
 
@@ -321,6 +423,7 @@ public class SelectFlow : MonoBehaviour
         int index = (options.IndexOf(current) + dir + options.Count) % options.Count;
         Equip(i, slot, options[index]);
         ApplyPreview(i);
+        Bounce(i, 0.85f);
     }
 
     // Equipping an item removes anything it conflicts with.
@@ -348,12 +451,64 @@ public class SelectFlow : MonoBehaviour
             Equip(i, slot, options[UnityEngine.Random.Range(0, options.Count)]);
         }
         ApplyPreview(i);
+        Bounce(i, 0.6f);
+        AudioManager.Instance?.PlayPadSFX();
     }
 
     private void ResetCosmetics(int i)
     {
         GameSession.Players[i].cosmetics.Clear();
         ApplyPreview(i);
+        Bounce(i, 0.85f);
+    }
+
+    // The cards sit in a fixed grid. A part-filled last row is centred, except in Story where it stays
+    // left-aligned under the top row so the chapter ticket fits beside it instead of covering it.
+    private void LayoutLastMapRow()
+    {
+        int count = maps.Length + 1; // + Random / Hard card
+        if (mapCards == null || mapCards.Length < 2 || count > mapCards.Length)
+            return;
+
+        int first = (count - 1) / mapColumns * mapColumns;
+        int inRow = count - first;
+        float x0 = mapCards[0].rectTransform.anchoredPosition.x;
+        float step = mapCards[1].rectTransform.anchoredPosition.x - x0;
+        for (int c = first; c < count; c++)
+        {
+            RectTransform r = mapCards[c].rectTransform;
+            float x = StoryMode.IsActive ? x0 + (c - first) * step : (c - first - (inRow - 1) / 2f) * step;
+            r.anchoredPosition = new Vector2(x, r.anchoredPosition.y);
+        }
+
+        if (StoryMode.IsActive && storyTicket != null)
+        {
+            // Ticket's left edge sits just right of the last card's frame.
+            var t = (RectTransform)storyTicket.transform;
+            float cardRight = x0 + (inRow - 1) * step + mapCards[0].rectTransform.sizeDelta.x / 2f + 40f;
+            t.anchoredPosition = new Vector2(cardRight + t.sizeDelta.x / 2f, t.anchoredPosition.y);
+        }
+    }
+
+    private void SetReady(int i)
+    {
+        ready[i] = true;
+        // Squash-pop in place (growing clipped the Player label) and a little celebration.
+        if (previewPivots[i] != null)
+            StartCoroutine(VisualFx.Pop(previewPivots[i], 0.85f, 0.3f, pivotScales[i]));
+        if (previews[i] != null)
+            previews[i].SetTrigger("Emote" + UnityEngine.Random.Range(1, 5));
+        AudioManager.Instance?.PlayDoneInteractingSFX();
+    }
+
+    // The chef preview pops back to size: on a swap, a new outfit, or readying up.
+    private void Bounce(int i, float from)
+    {
+        if (previewPivots[i] == null)
+            return;
+        StartCoroutine(VisualFx.Pop(previewPivots[i], from, 0.25f, pivotScales[i]));
+        if (from < 1f)
+            AudioManager.Instance?.PlayChalkHoverSFX();
     }
 
     private void RebuildPreview(int i)
@@ -376,7 +531,7 @@ public class SelectFlow : MonoBehaviour
     {
         if (p.UsesJoystick)
             return interact ? "A" : "X";
-        return (interact ? p.PrimaryAction : p.DropItem).ToString();
+        return KeybindManager.FormatKey(p, interact ? p.PrimaryAction : p.DropItem);
     }
 
     private string Hex(Color c) => ColorUtility.ToHtmlStringRGB(c);
@@ -387,12 +542,14 @@ public class SelectFlow : MonoBehaviour
         {
             int i = p.playerNumber - 1;
             string status = ready[i]
-                ? $"<color=#2F9E44>READY!</color>  ({KeyName(p, false)} to cancel)"
+                ? $"<color=#2F9E44><b>READY!</b></color>  ({KeyName(p, false)} to cancel)"
                 : $"{KeyName(p, true)} = Ready   {KeyName(p, false)} = Back";
 
             if (step == Step.Character)
             {
-                chefNameTexts[i].text = $"< {GameSession.Players[i].character.displayName} >";
+                string chef = GameSession.Players[i].character.displayName;
+                // Locked in: green, and no arrows since it can't change until cancelled.
+                chefNameTexts[i].text = ready[i] ? $"<color=#2F9E44>{chef}</color>" : $"< {chef} >";
                 characterStatusTexts[i].text = status;
             }
             else if (step == Step.Cosmetics)
@@ -406,7 +563,7 @@ public class SelectFlow : MonoBehaviour
         {
             for (int c = 0; c < mapCards.Length; c++)
             {
-                bool exists = StoryMode.IsActive ? c < maps.Length : c <= maps.Length;
+                bool exists = c <= maps.Length;
                 mapCards[c].gameObject.SetActive(exists);
                 if (!exists)
                 {
@@ -416,15 +573,20 @@ public class SelectFlow : MonoBehaviour
                 }
 
                 MapDefinition map = c < maps.Length ? maps[c] : null;
-                mapCards[c].sprite = map != null ? map.preview : randomPreview;
+                mapCards[c].sprite = map != null ? map.preview
+                    : StoryMode.IsActive && hardCardSprite != null ? hardCardSprite : randomPreview;
                 bool picture = mapCards[c].sprite != null;
                 Transform question = mapCards[c].transform.Find("Question");
                 if (question != null)
-                    question.gameObject.SetActive(map == null);
+                    question.gameObject.SetActive(map == null && !StoryMode.IsActive);
                 bool selected = c == mapIndex;
                 // A yellow tint would muddy the picture, so picture cards dim when not selected instead.
                 mapCards[c].color = picture ? (selected ? Color.white : dimmedPictureColor) : selected ? highlightColor : cardColor;
-                mapCardLabels[c].text = map != null ? map.displayName : "Random";
+                if (map == null && StoryMode.IsActive) // the flames light up when Hard is on
+                    mapCards[c].color = StoryMode.HardSelected && StoryMode.HardUnlocked ? Color.white : dimmedPictureColor;
+                mapCardLabels[c].text = map != null ? map.displayName
+                    : !StoryMode.IsActive ? "Random"
+                    : StoryMode.HardSelected && StoryMode.HardUnlocked ? "Hard: On" : "Hard: Off";
                 ShowBestStars(mapCards[c].transform.Find("Best Stars"), map);
 
                 bool locked = CardLocked(c);
@@ -438,17 +600,23 @@ public class SelectFlow : MonoBehaviour
                 CardLock(c).gameObject.SetActive(locked);
             }
             string p1 = KeyName(players[0], true), p2 = players.Length > 1 ? KeyName(players[1], true) : p1;
-            mapStatusText.text = !CardLocked(mapIndex) ? $"Move to browse, {p1} / {p2} to start"
+            bool hardCard = StoryMode.IsActive && mapIndex >= maps.Length;
+            mapStatusText.text = mapIndex == BackCard ? $"{p1} / {p2} to go back"
+                : hardCard
+                ? (CardLocked(mapIndex) ? "Finish the story to unlock Hard Mode" : $"{p1} / {p2} to switch Hard Mode")
+                : !CardLocked(mapIndex) ? $"Move to browse, {p1} / {p2} to start"
                 : StoryMode.IsActive ? "Clear the chapter before this one to unlock it"
                 : $"Clear Chapter {ChapterOf(mapIndex) + 1} in Story Mode to unlock";
             if (mapTitleText != null)
-                mapTitleText.text = StoryMode.IsActive ? "Story Mode" : "Choose a Map";
+                mapTitleText.text = !StoryMode.IsActive ? "Choose a Map"
+                    : StoryMode.HardSelected && StoryMode.HardUnlocked ? "Story Mode: Hard" : "Story Mode";
             RefreshStoryTicket();
         }
     }
 
     private Image[] cardLocks;
     private float nextLockShake;
+    public Sprite hardCardSprite;
 
     private Image CardLock(int c)
     {
@@ -468,23 +636,47 @@ public class SelectFlow : MonoBehaviour
 
     private void RefreshStoryTicket()
     {
-        if (storyTicket == null)
+        if (storyTicket == null || mapIndex == BackCard) // keep the last ticket while on Back
             return;
 
         int chapter = StoryMode.IsActive ? ChapterOf(mapIndex) : -1;
-        storyTicket.SetActive(chapter >= 0);
-        if (chapter < 0)
-            return;
+        storyTicket.SetActive(StoryMode.IsActive);
+        if (chapter >= 0)
+            FillTicket(storyTicket.transform, chapter);
+        else if (StoryMode.IsActive)
+            FillHardTicket(storyTicket.transform);
+    }
 
-        FillTicket(storyTicket.transform, chapter);
+    private static void FillHardTicket(Transform ticket)
+    {
+        ticket.Find("Hard Stamp").gameObject.SetActive(true);
+        ticket.Find("Title").GetComponent<TMP_Text>().text = "Hard Mode";
+        ticket.Find("Goal").GetComponent<TMP_Text>().text = $"Hard stars: {StoryMode.TotalHardStars}/{StoryMode.MaxHardStars}";
+        ticket.Find("Challenge").GetComponent<TMP_Text>().text = "";
+        string[] rules = { "Bigger money goals", "Less order patience", "Fewer power-ups" };
+        for (int i = 0; ticket.Find("Meal " + i) != null; i++)
+        {
+            TMP_Text label = ticket.Find("Meal " + i).GetComponent<TMP_Text>();
+            label.gameObject.SetActive(i < rules.Length);
+            if (i < rules.Length)
+            {
+                label.text = rules[i];
+                label.transform.Find("New").gameObject.SetActive(false);
+            }
+        }
     }
 
     private void FillTicket(Transform ticket, int chapter)
     {
         StoryMode.Chapter info = StoryMode.Chapters[chapter];
         bool open = StoryMode.IsUnlocked(chapter);
-        ticket.Find("Title").GetComponent<TMP_Text>().text = $"Chapter {chapter + 1}: {info.title}";
-        ticket.Find("Goal").GetComponent<TMP_Text>().text = $"Earn ${info.goal:0} in {OrderUIManager.Clock(info.seconds)}";
+        bool hard = StoryMode.HardSelected && StoryMode.HardUnlocked;
+        ticket.Find("Hard Stamp").gameObject.SetActive(hard);
+        ticket.Find("Title").GetComponent<TMP_Text>().text = (hard ? "Hard " : "Chapter ") + $"{chapter + 1}: {info.title}";
+        ticket.Find("Goal").GetComponent<TMP_Text>().text = $"Earn ${StoryMode.GoalFor(chapter, hard):0} in {OrderUIManager.Clock(info.seconds)}";
+        ticket.Find("Challenge").GetComponent<TMP_Text>().text = StoryMode.HasBonus(chapter)
+            ? $"<color=#1F8A38>Bonus done: {info.challenge}</color>"
+            : $"<color=#2748C9>Bonus: {info.challenge}</color>";
 
         OrderItemType[] fresh = StoryMode.NewMeals(chapter);
         for (int i = 0; ticket.Find("Meal " + i) != null; i++)
@@ -497,7 +689,7 @@ public class SelectFlow : MonoBehaviour
 
             label.text = open ? new OrderItem(info.menu[i]).GetDisplayName() : "? ? ?"; // meals stay secret until unlocked
             var stamp = (RectTransform)label.transform.Find("New");
-            stamp.gameObject.SetActive(open && Array.IndexOf(fresh, info.menu[i]) >= 0);
+            stamp.gameObject.SetActive(open && !hard && Array.IndexOf(fresh, info.menu[i]) >= 0);
             stamp.anchoredPosition = new Vector2(label.GetPreferredValues(label.text).x - label.rectTransform.rect.width / 2f + 52f, 2f);
         }
     }
@@ -554,6 +746,16 @@ public class SelectFlow : MonoBehaviour
         float k = 1f - Mathf.Exp(-14f * Time.unscaledDeltaTime);
         float pulse = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 5f);
 
+        Button back = Array.Find(backButtons, b => b != null && b.transform.parent == mapPanel.transform);
+        if (back != null)
+        {
+            bool on = mapIndex == BackCard;
+            float target = on ? 1.3f + 0.05f * pulse : 1f;
+            back.transform.localScale = Vector3.Lerp(back.transform.localScale, Vector3.one * target, k);
+            if (back.image != null)
+                back.image.color = on ? highlightColor : Color.white;
+        }
+
         for (int c = 0; c < mapCards.Length; c++)
         {
             if (mapCards[c] == null || !mapCards[c].gameObject.activeSelf)
@@ -607,7 +809,10 @@ public class SelectFlow : MonoBehaviour
         stars.gameObject.SetActive(show);
         if (!show)
             return;
-        int earned = StoryMode.IsActive ? StoryMode.GetStars(StoryMode.IndexOfLayout(map.layoutName)) : ScoreManager.GetBestStars(mode, map.layoutName);
+        int chapter = StoryMode.IndexOfLayout(map.layoutName);
+        int earned = StoryMode.IsHard ? StoryMode.GetHardStars(chapter)
+            : StoryMode.IsActive ? StoryMode.GetStars(chapter)
+            : ScoreManager.GetBestStars(mode, map.layoutName);
         for (int i = 0; i < stars.childCount; i++)
             if (stars.GetChild(i).TryGetComponent(out Image star))
                 star.color = i < earned ? bestStarOnColor : bestStarOffColor;
@@ -632,6 +837,7 @@ public class SelectFlow : MonoBehaviour
 
             sb.AppendLine(r == row[i] && !ready[i] ? $"<mark=#{Hex(highlightColor)}99>> {line}</mark>" : line);
         }
+        sb.Append("<size=72%><color=#2748C9>" + StoryMode.NextRewardShort + "</color></size>");
         return sb.ToString();
     }
 }

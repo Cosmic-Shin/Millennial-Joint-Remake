@@ -7,6 +7,8 @@ public class MainMenuManager : MonoBehaviour
     public static MainMenuManager Instance;
 
     public static bool skipMainMenuOnLoad = false;
+    [Tooltip("Set by the story finale: the credits roll as soon as the title screen loads")]
+    public static bool showCreditsOnLoad = false;
 
     [Header("Panels")]
     public GameObject mainMenuPanel;
@@ -19,6 +21,8 @@ public class MainMenuManager : MonoBehaviour
     public Button backButton;
     public Button howToPlayButton;
     public Button settingsButton;
+    public Button creditsButton;
+    public Button achievementsButton;
 
     [Header("Fade")]
     public Image blackFadeImage;
@@ -66,6 +70,24 @@ public class MainMenuManager : MonoBehaviour
 
         if (settingsButton != null)
             settingsButton.onClick.AddListener(() => PauseManager.Instance?.OpenFromMainMenu(PauseManager.Instance.pausePanel));
+
+        if (creditsButton != null)
+            creditsButton.onClick.AddListener(() => PauseManager.Instance?.OpenFromMainMenu(PauseManager.Instance.creditsPanel));
+
+        if (achievementsButton != null)
+            achievementsButton.onClick.AddListener(() => PauseManager.Instance?.OpenFromMainMenu(PauseManager.Instance.achievementsPanel));
+
+        if (showCreditsOnLoad)
+        {
+            showCreditsOnLoad = false;
+            StartCoroutine(ShowCreditsNextFrame());
+        }
+    }
+
+    private IEnumerator ShowCreditsNextFrame()
+    {
+        yield return null; // after PauseManager.Start has hidden its panels
+        PauseManager.Instance?.OpenFromMainMenu(PauseManager.Instance.creditsPanel);
     }
 
     private IEnumerator ShowModeSelectorNextFrame()

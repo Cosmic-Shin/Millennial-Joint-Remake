@@ -170,7 +170,8 @@ public static class SpaceMapBuilder
         var ring = new Level
         {
             name = "RingStation", scale = 1.3f, meshFloor = true,
-            p1 = new Vector2(7f, -5.2f), p2 = new Vector2(-7f, -5.2f),
+            // Not on z = -5.2: a deck triangle edge runs along that line and a player resting on it sinks through.
+            p1 = new Vector2(7f, -4.7f), p2 = new Vector2(-7f, -4.7f),
             powerUpAreas = new[] { R(5f, -10.2f, 2f, 2f), R(-5f, -10.2f, 2f, 2f) },
             pads = new[] { Hop(5.1f, -0.1f), Hop(-5.1f, -0.1f) },
             sign = new Vector3(0f, 2.2f, -17.6f), mobile = new Vector3(0f, 4f, -5.2f),

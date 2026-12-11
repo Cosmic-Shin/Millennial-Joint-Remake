@@ -69,6 +69,14 @@ public class PlayerOutline : MonoBehaviour
         }
     }
 
+    // Rebuilds a part's outline after its mesh was swapped (CosmeticApplier reshapes ill-fitting parts).
+    public static void Refresh(SkinnedMeshRenderer source)
+    {
+        Transform child = source.transform.Find("Outline");
+        if (child != null && child.TryGetComponent(out SkinnedMeshRenderer outline))
+            outline.sharedMesh = WithSmoothNormals(source.sharedMesh, source.sharedMaterials, source.name);
+    }
+
     private static readonly System.Collections.Generic.Dictionary<Mesh, Mesh> smoothed = new System.Collections.Generic.Dictionary<Mesh, Mesh>();
 
     // Small features on the face would get dark blobs drawn over the face, so they stay unoutlined.
@@ -94,6 +102,7 @@ public class PlayerOutline : MonoBehaviour
         ("Top_BurgerCostume", new[] { "food_sesame" }),
         ("Hat_BurgerHelmet", new[] { "food_sesame", "food_cheese", "food_lettuce", "food_patty" }),
         ("BowTie_Planets", new[] { "*" }),
+        ("Hat_SaturnRing", new[] { "cos_saturn_ring" }), // a flat sheet: its outline shell covers it in black
     };
 
     private static bool IsFacePart(string partName) =>

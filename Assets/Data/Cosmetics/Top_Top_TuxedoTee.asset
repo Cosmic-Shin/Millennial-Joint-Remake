@@ -20,3 +20,12 @@ MonoBehaviour:
   hides:
   - Shirt
   conflicts: []
+  lift: 0
+  fixes:
+  - part: 
+    material: 
+    move: {x: 0, y: 0, z: 0}
+    scale: {x: 1, y: 1, z: 1}
+    rotate: {x: 0, y: 0, z: 0}
+    pivotTop: 0
+    maxForward: 0.2

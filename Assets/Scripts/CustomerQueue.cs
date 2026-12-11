@@ -471,7 +471,10 @@ public class CustomerQueue : MonoBehaviour
                 c.root.position = new Vector3(target.x, c.root.position.y, target.z);
                 c.path.Dequeue();
                 if (c.path.Count == 0 && c.phase == Phase.Arriving)
+                {
                     c.phase = Phase.Waiting;
+                    Announce(c);
+                }
             }
             else
             {
@@ -579,6 +582,24 @@ public class CustomerQueue : MonoBehaviour
         }
     }
 
+    private static readonly Color VipGold = new Color(1f, 0.8f, 0.15f);
+    private static readonly Color HastyOrange = new Color(1f, 0.45f, 0.15f);
+
+    public static Color? KindColor(QueuedOrder.Kind kind) =>
+        kind == QueuedOrder.Kind.VIP ? VipGold : kind == QueuedOrder.Kind.Hasty ? HastyOrange : null;
+
+    // Says what kind of customer just stepped up to the counter.
+    private void Announce(Customer c)
+    {
+        if (c.order == null || c.order.kind == QueuedOrder.Kind.Regular)
+            return;
+        bool vip = c.order.kind == QueuedOrder.Kind.VIP;
+        React(c, vip ? "VIP!" : "Quick!", KindColor(c.order.kind).Value);
+        c.hopTime = 0.5f;
+        if (vip)
+            AudioManager.Instance?.PlayTipSFX();
+    }
+
     private void SetTint(Customer c, float redness)
     {
         block.SetColor("_BaseColor", Color.Lerp(Color.white, new Color(1f, 0.25f, 0.2f), redness));
@@ -610,6 +631,14 @@ public class CustomerQueue : MonoBehaviour
         c.impatientShown = false;
         c.bubbleTimer = 0f;
         c.animTime = Random.value * 10f;
+
+        // VIPs stand taller, Hasty customers are small and hurry in; both get a coloured patience-bar border.
+        QueuedOrder.Kind kind = order.kind;
+        c.root.localScale = Vector3.one * (kind == QueuedOrder.Kind.VIP ? 1.2f : kind == QueuedOrder.Kind.Hasty ? 0.85f : 1f);
+        if (kind == QueuedOrder.Kind.Hasty)
+            c.speedScale = 1.4f;
+        block.SetColor("_BaseColor", KindColor(kind) ?? outlineMaterial.GetColor("_BaseColor"));
+        c.patienceBar.Find("Back").GetComponent<MeshRenderer>().SetPropertyBlock(block);
 
         int colour = Random.Range(0, Mathf.Min(bodyMaterials.Length, backpackMaterials.Length));
         c.materials[1] = bodyMaterials[colour];

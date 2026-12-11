@@ -10,6 +10,9 @@ public class CosmeticApplier : MonoBehaviour
     [Tooltip("Child mesh name prefix, e.g. Charles_New_")]
     public string partPrefix;
 
+    [Tooltip("Fixes for parts that only sit wrong on this chef (from its CharacterDefinition)")]
+    public PartFix[] characterFixes;
+
     private Dictionary<string, GameObject> parts;
 
     private void CacheParts()
@@ -39,39 +42,105 @@ public class CosmeticApplier : MonoBehaviour
             }
 
         foreach (CosmeticDefinition c in worn)
-        {
             visible.ExceptWith(c.hides);
-            if (c.lift != 0f && parts.TryGetValue(c.partSuffix, out GameObject part))
-                Lift(part, c.lift);
-        }
 
         foreach (var pair in parts)
-            pair.Value.SetActive(visible.Contains(pair.Key));
+        {
+            bool show = visible.Contains(pair.Key);
+            if (show)
+                Fit(pair.Key, pair.Value, worn);
+            pair.Value.SetActive(show);
+        }
     }
 
-    // Parts are skinned to the head bone, so moving the transform does nothing: shift the mesh itself
-    // (in bind-pose space, so it still follows the head). One shifted copy per source mesh, shared by all chefs.
-    private static readonly Dictionary<Mesh, Mesh> liftedMeshes = new Dictionary<Mesh, Mesh>();
-
-    private void Lift(GameObject part, float lift)
+    private void Fit(string name, GameObject part, List<CosmeticDefinition> worn)
     {
-        var smr = part.GetComponent<SkinnedMeshRenderer>();
-        if (smr == null || smr.sharedMesh == null || liftedMeshes.ContainsValue(smr.sharedMesh))
-            return;
-
-        if (!liftedMeshes.TryGetValue(smr.sharedMesh, out Mesh lifted))
+        var fixes = new List<PartFix>();
+        if (characterFixes != null)
+            fixes.AddRange(System.Array.FindAll(characterFixes, f => f.part == name));
+        foreach (CosmeticDefinition c in worn)
         {
-            lifted = Instantiate(smr.sharedMesh);
-            lifted.name = smr.sharedMesh.name + "_Lifted";
-            Vector3 up = smr.transform.InverseTransformVector(transform.up) * lift;
-            Vector3[] v = lifted.vertices;
-            for (int i = 0; i < v.Length; i++)
-                v[i] += up;
-            lifted.vertices = v;
-            lifted.RecalculateBounds();
-            liftedMeshes[smr.sharedMesh] = lifted;
+            if (c.partSuffix != name)
+                continue;
+            if (c.fixes != null)
+                fixes.AddRange(c.fixes);
+            if (c.lift != 0f)
+                fixes.Add(new PartFix { move = Vector3.up * c.lift });
         }
 
-        smr.sharedMesh = lifted;
+        if (fixes.Count > 0)
+            Reshape(part.GetComponent<SkinnedMeshRenderer>(), fixes);
+    }
+
+    // Parts are skinned to bones, so moving the transform does nothing: reshape the mesh itself (in bind-pose
+    // space, so it still follows the bones). One reshaped copy per source mesh, shared by every spawn of that chef.
+    private static readonly Dictionary<Mesh, Mesh> fitted = new Dictionary<Mesh, Mesh>();
+    private static readonly HashSet<Mesh> fittedCopies = new HashSet<Mesh>();
+
+    private static void Reshape(SkinnedMeshRenderer smr, List<PartFix> fixes)
+    {
+        if (smr == null || smr.sharedMesh == null || fittedCopies.Contains(smr.sharedMesh))
+            return;
+
+        if (!fitted.TryGetValue(smr.sharedMesh, out Mesh mesh))
+        {
+            mesh = Instantiate(smr.sharedMesh);
+            mesh.name = smr.sharedMesh.name + "_Fitted";
+            foreach (PartFix fix in fixes)
+                ApplyFix(mesh, fix, smr.sharedMaterials);
+            mesh.RecalculateBounds();
+            fitted[smr.sharedMesh] = mesh;
+            fittedCopies.Add(mesh);
+        }
+
+        smr.sharedMesh = mesh;
+        PlayerOutline.Refresh(smr); // its outline was built from the old shape
+    }
+
+    // The chef meshes are exported Z-up, facing -Y.
+    private static Vector3 ToCharacter(Vector3 m) => new Vector3(m.x, m.z, -m.y);
+    private static Vector3 ToMesh(Vector3 c) => new Vector3(c.x, -c.z, c.y);
+
+    private static void ApplyFix(Mesh mesh, PartFix fix, Material[] materials)
+    {
+        Vector3[] vertices = mesh.vertices;
+        Vector3[] normals = mesh.normals;
+
+        var picked = new HashSet<int>();
+        for (int s = 0; s < mesh.subMeshCount; s++)
+        {
+            string mat = s < materials.Length && materials[s] != null ? materials[s].name : "";
+            bool take = string.IsNullOrEmpty(fix.material) || (fix.material == "*" ? s > 0 : mat == fix.material);
+            if (take)
+                picked.UnionWith(mesh.GetTriangles(s));
+        }
+        if (picked.Count == 0)
+            return;
+
+        var bounds = new Bounds(ToCharacter(vertices[First(picked)]), Vector3.zero);
+        foreach (int i in picked)
+            bounds.Encapsulate(ToCharacter(vertices[i]));
+        Vector3 pivot = fix.pivotTop ? new Vector3(bounds.center.x, bounds.max.y, bounds.center.z) : bounds.center;
+        Quaternion turn = Quaternion.Euler(fix.rotate);
+
+        foreach (int i in picked)
+        {
+            Vector3 c = pivot + turn * Vector3.Scale(fix.scale, ToCharacter(vertices[i]) - pivot) + fix.move;
+            if (fix.maxForward > 0f)
+                c.z = Mathf.Min(c.z, fix.maxForward);
+            vertices[i] = ToMesh(c);
+            if (normals.Length > i)
+                normals[i] = ToMesh(turn * ToCharacter(normals[i]));
+        }
+
+        mesh.vertices = vertices;
+        mesh.normals = normals;
+    }
+
+    private static int First(HashSet<int> set)
+    {
+        foreach (int i in set)
+            return i;
+        return 0;
     }
 }

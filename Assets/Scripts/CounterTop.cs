@@ -8,7 +8,7 @@ public class CounterTop : BaseStation, IInteractable
     {
         None = 0, Bun = 1, Patty = 2, Veggie = 4, Bread = 8, Ham = 16,
         Fries = 32, Chicken = 64, DogBun = 128, Hotdog = 256, Chili = 512,
-        Shrimp = 1024, Donut = 2048
+        Shrimp = 1024, Donut = 2048, OnionRings = 4096, Meatballs = 8192
     }
 
     private static Contents GetContents(KitchenItemData plate)
@@ -26,6 +26,8 @@ public class CounterTop : BaseStation, IInteractable
         if (plate.plateHasChili) c |= Contents.Chili;
         if (plate.plateHasShrimp) c |= Contents.Shrimp;
         if (plate.plateHasDonut) c |= Contents.Donut;
+        if (plate.plateHasOnionRings) c |= Contents.OnionRings;
+        if (plate.plateHasMeatballs) c |= Contents.Meatballs;
         return c;
     }
 
@@ -46,6 +48,8 @@ public class CounterTop : BaseStation, IInteractable
             ItemType.HotDogCooked => c == Contents.DogBun,
             ItemType.ShrimpCooked => c == Contents.None,
             ItemType.DonutCooked => c == Contents.None,
+            ItemType.OnionRingsCooked => c == Contents.None,
+            ItemType.MeatballsCooked => c == Contents.None,
             _ => false
         };
     }
@@ -107,7 +111,8 @@ public class CounterTop : BaseStation, IInteractable
         if (!CanAdd(storedItem, ingredient))
         {
             Show(player, ingredient == ItemType.PattyRaw || ingredient == ItemType.HotDogRaw ||
-                         ingredient == ItemType.ShrimpRaw || ingredient == ItemType.DonutRaw
+                         ingredient == ItemType.ShrimpRaw || ingredient == ItemType.DonutRaw ||
+                         ingredient == ItemType.OnionRingsRaw || ingredient == ItemType.MeatballsRaw
                 ? "Cook it first"
                 : "Wrong item for this plate");
             return;
@@ -126,6 +131,8 @@ public class CounterTop : BaseStation, IInteractable
             case ItemType.HotDogCooked: storedItem.plateHasHotdog = true; break;
             case ItemType.ShrimpCooked: storedItem.plateHasShrimp = true; break;
             case ItemType.DonutCooked: storedItem.plateHasDonut = true; break;
+            case ItemType.OnionRingsCooked: storedItem.plateHasOnionRings = true; break;
+            case ItemType.MeatballsCooked: storedItem.plateHasMeatballs = true; break;
         }
 
         player.heldItem.Clear();

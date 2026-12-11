@@ -17,3 +17,11 @@ MonoBehaviour:
   portrait: {fileID: 0}
   partPrefix: Nova_New_
   animator: {fileID: 22100000, guid: 84559fec83f0be94dbcdabfaab2a1447, type: 2}
+  partFixes:
+  - part: Acc_GooglyEyes
+    material: 
+    move: {x: 0, y: 0, z: 0.02}
+    scale: {x: 1, y: 1, z: 1}
+    rotate: {x: 0, y: 0, z: 0}
+    pivotTop: 0
+    maxForward: 0

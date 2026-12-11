@@ -463,7 +463,7 @@ public class KeybindManager : MonoBehaviour
         RefreshAllKeybindDisplay();
     }
 
-    private string FormatKey(PlayerControl player, KeyCode code)
+    public static string FormatKey(PlayerControl player, KeyCode code)
     {
         if (player.UsesJoystick && code >= KeyCode.JoystickButton0)
         {
@@ -471,8 +471,29 @@ public class KeybindManager : MonoBehaviour
             return index < PadButtonNames.Length ? PadButtonNames[index] : "Button " + index;
         }
 
-        // "LeftShift" -> "Left Shift", "Alpha1" -> "1"
-        string name = code.ToString().Replace("Alpha", "");
+        switch (code)
+        {
+            case KeyCode.Return: return "Enter";
+            case KeyCode.KeypadEnter: return "Num Enter";
+            case KeyCode.Slash: return "/";
+            case KeyCode.Backslash: return "\\";
+            case KeyCode.Period: return ".";
+            case KeyCode.Comma: return ",";
+            case KeyCode.Semicolon: return ";";
+            case KeyCode.Quote: return "'";
+            case KeyCode.LeftBracket: return "[";
+            case KeyCode.RightBracket: return "]";
+            case KeyCode.Minus: return "-";
+            case KeyCode.Equals: return "=";
+            case KeyCode.BackQuote: return "`";
+            case KeyCode.UpArrow: return "Up";
+            case KeyCode.DownArrow: return "Down";
+            case KeyCode.LeftArrow: return "Left";
+            case KeyCode.RightArrow: return "Right";
+        }
+
+        // "LeftShift" -> "Left Shift", "Alpha1" -> "1", "Keypad1" -> "Num 1"
+        string name = code.ToString().Replace("Alpha", "").Replace("Keypad", "Num");
         return System.Text.RegularExpressions.Regex.Replace(name, "(?<=[a-z])(?=[A-Z0-9])", " ");
     }
 

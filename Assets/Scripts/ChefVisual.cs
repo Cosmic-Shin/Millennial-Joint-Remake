@@ -47,6 +47,7 @@ public class ChefVisual : MonoBehaviour
 
         CosmeticApplier applier = go.AddComponent<CosmeticApplier>();
         applier.partPrefix = def.partPrefix;
+        applier.characterFixes = def.partFixes;
         applier.Apply(cosmetics);
 
         foreach (Transform t in go.GetComponentsInChildren<Transform>(true))

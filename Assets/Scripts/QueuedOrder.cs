@@ -4,15 +4,20 @@ using UnityEngine;
 [Serializable]
 public class QueuedOrder
 {
+    // Hasty customers wait much less but pay more; VIPs pay double for a little less time.
+    public enum Kind { Regular, Hasty, VIP }
+
     public OrderItem item;
+    public Kind kind;
     public float timer;
     public float duration;
     public const float TIMER_DURATION = 45f;
     public const float VERSUS_TIMER_DURATION = 60f;
     private bool served = false;
 
-    public QueuedOrder(float duration)
+    public QueuedOrder(float duration, Kind kind = Kind.Regular)
     {
+        this.kind = kind;
         item = new OrderItem(GetRandomItemType());
         timer = duration;
         this.duration = duration;
@@ -41,7 +46,9 @@ public class QueuedOrder
             OrderItemType.ShrimpTempura,
             OrderItemType.ChocolateDonut,
             OrderItemType.StrawberryDonut,
-            OrderItemType.GalaxyDonut
+            OrderItemType.GalaxyDonut,
+            OrderItemType.OnionRings,
+            OrderItemType.Meatballs
         };
 
         return types[UnityEngine.Random.Range(0, types.Length)];

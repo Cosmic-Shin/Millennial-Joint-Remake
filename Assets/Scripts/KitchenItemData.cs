@@ -26,7 +26,11 @@ public enum ItemType
     ShrimpRaw,
     ShrimpCooked,
     DonutRaw,
-    DonutCooked
+    DonutCooked,
+    OnionRingsRaw,
+    OnionRingsCooked,
+    MeatballsRaw,
+    MeatballsCooked
 }
 
 public enum DonutGlaze { None, Chocolate, Strawberry, Galaxy }
@@ -50,6 +54,8 @@ public class KitchenItemData
     public bool plateHasShrimp;
     public bool plateHasDonut;
     public DonutGlaze donutGlaze;
+    public bool plateHasOnionRings;
+    public bool plateHasMeatballs;
 
     [Header("Cup Contents")]
     public bool cupHasSoda;
@@ -96,6 +102,10 @@ public class KitchenItemData
     public bool IsCompleteDonut =>
         type == ItemType.Plate && plateHasDonut && donutGlaze != DonutGlaze.None && !plateHasShrimp;
 
+    public bool IsCompleteOnionRings => type == ItemType.Plate && plateHasOnionRings;
+
+    public bool IsCompleteMeatballs => type == ItemType.Plate && plateHasMeatballs;
+
     public bool IsCompleteChiliDog =>
         type == ItemType.Plate &&
         plateHasDogBun && plateHasHotdog && plateHasChili &&
@@ -122,6 +132,8 @@ public class KitchenItemData
             plateHasShrimp  = false;
             plateHasDonut   = false;
             donutGlaze      = DonutGlaze.None;
+            plateHasOnionRings = false;
+            plateHasMeatballs  = false;
         }
 
         if (newType != ItemType.Cup)
@@ -159,6 +171,8 @@ public class KitchenItemData
         plateHasShrimp    = false;
         plateHasDonut     = false;
         donutGlaze        = DonutGlaze.None;
+        plateHasOnionRings = false;
+        plateHasMeatballs  = false;
     }
 
     public void CopyFrom(KitchenItemData other)
@@ -177,6 +191,8 @@ public class KitchenItemData
         plateHasShrimp    = other.plateHasShrimp;
         plateHasDonut     = other.plateHasDonut;
         donutGlaze        = other.donutGlaze;
+        plateHasOnionRings = other.plateHasOnionRings;
+        plateHasMeatballs  = other.plateHasMeatballs;
         cupHasSoda        = other.cupHasSoda;
         cupHasIceTea      = other.cupHasIceTea;
         cupHasOrangeJuice = other.cupHasOrangeJuice;
@@ -200,6 +216,8 @@ public class KitchenItemData
             result += plateHasChili ? " + Chili" : "";
             result += plateHasShrimp ? " + Shrimp Tempura" : "";
             result += plateHasDonut ? " + " + (donutGlaze == DonutGlaze.None ? "" : donutGlaze + " ") + "Donut" : "";
+            result += plateHasOnionRings ? " + Onion Rings" : "";
+            result += plateHasMeatballs ? " + Meatballs" : "";
 
             if (IsCompleteSandwich)          result += " (Complete Sandwich)";
             else if (IsCompleteBurger)       result += " (Complete Burger)";
@@ -208,6 +226,8 @@ public class KitchenItemData
             else if (IsCompleteChiliDog) result += " (Chili Dog)";
             else if (IsCompleteTempura) result += " (Shrimp Tempura)";
             else if (IsCompleteDonut) result += " (" + donutGlaze + " Donut)";
+            else if (IsCompleteOnionRings) result += " (Onion Rings)";
+            else if (IsCompleteMeatballs) result += " (Meatballs)";
 
             return result;
         }
@@ -243,6 +263,10 @@ public class KitchenItemData
             ItemType.ShrimpCooked       => "Shrimp Tempura",
             ItemType.DonutRaw           => "Donut Dough",
             ItemType.DonutCooked        => "Fried Donut",
+            ItemType.OnionRingsRaw      => "Raw Onion Rings",
+            ItemType.OnionRingsCooked   => "Onion Rings",
+            ItemType.MeatballsRaw       => "Raw Meatballs",
+            ItemType.MeatballsCooked    => "Cooked Meatballs",
             _ => type.ToString(),
         };
     }

@@ -37,6 +37,17 @@ public class CameraMovement : MonoBehaviour
         camBase = Cam.localPosition;
         camBaseRotation = Cam.localRotation;
         noiseSeed = Random.value * 100f;
+        ApplyFov();
+        GameSettings.Changed += ApplyFov;
+    }
+
+    private void OnDestroy() => GameSettings.Changed -= ApplyFov;
+
+    // Settings > Video > Field of View. The UI camera rides on the main one, so both must match.
+    private void ApplyFov()
+    {
+        foreach (Camera cam in Cam.GetComponentsInChildren<Camera>(true))
+            cam.fieldOfView = GameSettings.Fov;
     }
 
     public void PlayIntro()

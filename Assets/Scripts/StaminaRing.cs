@@ -65,13 +65,13 @@ public class StaminaRing : MonoBehaviour
 
         Color color = baseColor;
         if (charging)
-            color = Color.Lerp(chargeStartColor, chargeFullColor, charge) * (charge >= 1f ? 0.8f + 0.2f * Mathf.Sin(Time.time * 20f) : 1f);
+            color = Color.Lerp(chargeStartColor, chargeFullColor, charge) * (charge >= 1f ? 0.8f + 0.2f * GameSettings.Wave(20f) : 1f);
         else if (unlimited)
-            color = unlimitedColor * (0.85f + 0.15f * Mathf.Sin(Time.time * 6f));
+            color = unlimitedColor * (0.85f + 0.15f * GameSettings.Wave(6f));
         else if (player.IsExhausted)
             color = exhaustedColor;
         else if (fill < lowStamina)
-            color = Color.Lerp(baseColor, baseColor * 1.8f, 0.5f + 0.5f * Mathf.Sin(Time.time * 14f));
+            color = Color.Lerp(baseColor, baseColor * 1.8f, 0.5f + 0.5f * GameSettings.Wave(14f));
 
         block.SetColor("_BaseColor", color);
         ringRenderer.SetPropertyBlock(block);

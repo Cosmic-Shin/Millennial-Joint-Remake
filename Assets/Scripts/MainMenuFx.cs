@@ -89,16 +89,32 @@ public class MainMenuFx : MonoBehaviour
         }
     }
 
-    private static IEnumerator FadeButton(CanvasGroup group, float time)
+    private readonly Dictionary<CanvasGroup, Vector2> buttonHome = new Dictionary<CanvasGroup, Vector2>();
+
+    // Fade in while dropping onto the paper with a small bounce. Position, not scale: the hover script owns scale.
+    private IEnumerator FadeButton(CanvasGroup group, float time)
     {
-        for (float t = 0f; t < time && group != null; t += Time.unscaledDeltaTime)
+        var rect = (RectTransform)group.transform;
+        if (!buttonHome.TryGetValue(group, out Vector2 home))
+            buttonHome[group] = home = rect.anchoredPosition;
+
+        time *= 1.6f;
+        for (float e = 0f; e < time && group != null; e += Time.unscaledDeltaTime)
         {
-            group.alpha = t / time;
+            float k = e / time;
+            group.alpha = Mathf.Clamp01(k * 2.5f);
+            // Ease-out-back: falls from 45 above, overshoots a touch below, settles.
+            float s = 1.7f, x = k - 1f;
+            float ease = 1f + (s + 1f) * x * x * x + s * x * x;
+            rect.anchoredPosition = home + Vector2.up * 45f * (1f - ease);
             yield return null;
         }
 
         if (group != null)
+        {
             group.alpha = 1f;
+            rect.anchoredPosition = home;
+        }
     }
 
     private IEnumerator WiggleLoop(RectTransform doodle)

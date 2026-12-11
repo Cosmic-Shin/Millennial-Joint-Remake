@@ -19,18 +19,16 @@ public class PauseManager : MonoBehaviour
     [Header("Sub Panel Buttons")]
     public Button howToPlayCloseButton;
 
-    [Header("Volume Sliders")]
-    public Slider bgmSlider;
-    public Slider sfxSlider;
+    [Header("Credits")]
+    public GameObject creditsPanel;
+    public Button creditsBackButton;
 
-    [Header("Display Settings")]
-    public Button fullscreenButton;
-    public Button resolutionButton;
-    public Button particlesButton;
+    [Header("Achievements")]
+    public GameObject achievementsPanel;
+    public Button achievementsBackButton;
+    public TMPro.TMP_Text achievementsList;
 
     private bool isPaused = false;
-    private Vector2Int[] resolutions;
-    private int resolutionIndex;
 
     private void Awake()
     {
@@ -47,6 +45,14 @@ public class PauseManager : MonoBehaviour
     {
         SetPanel(pausePanel, false);
         SetPanel(howToPlayPanel, false);
+        SetPanel(creditsPanel, false);
+
+        if (creditsBackButton != null)
+            creditsBackButton.onClick.AddListener(ReturnToMainMenu);
+
+        SetPanel(achievementsPanel, false);
+        if (achievementsBackButton != null)
+            achievementsBackButton.onClick.AddListener(ReturnToMainMenu);
 
         if (closeButton != null)
             closeButton.onClick.AddListener(Resume);
@@ -63,66 +69,6 @@ public class PauseManager : MonoBehaviour
         if (howToPlayCloseButton != null)
             howToPlayCloseButton.onClick.AddListener(BackToPausePanel);
 
-        SetupVolumeSliders();
-        SetupDisplaySettings();
-    }
-
-    private void SetupDisplaySettings()
-    {
-        resolutions = System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Distinct(
-            System.Linq.Enumerable.Select(Screen.resolutions, r => new Vector2Int(r.width, r.height))));
-
-        resolutionIndex = System.Array.IndexOf(resolutions, new Vector2Int(Screen.width, Screen.height));
-        if (resolutionIndex < 0)
-            resolutionIndex = resolutions.Length - 1;
-
-        if (fullscreenButton != null)
-            fullscreenButton.onClick.AddListener(() => ApplyDisplay(!Screen.fullScreen, resolutionIndex));
-
-        if (resolutionButton != null)
-            resolutionButton.onClick.AddListener(() => ApplyDisplay(Screen.fullScreen, (resolutionIndex + 1) % Mathf.Max(1, resolutions.Length)));
-
-        if (particlesButton != null)
-            particlesButton.onClick.AddListener(() =>
-            {
-                ParticleQuality.Level = (ParticleQuality.Level + 1) % ParticleQuality.Names.Length; // Off -> Low -> Medium -> High -> Off
-                UpdateDisplayLabels(Screen.fullScreen);
-            });
-
-        UpdateDisplayLabels(Screen.fullScreen);
-    }
-
-    private void ApplyDisplay(bool fullscreen, int index)
-    {
-        resolutionIndex = index;
-
-        if (resolutions.Length > 0)
-        {
-            Vector2Int res = resolutions[index];
-            Screen.SetResolution(res.x, res.y, fullscreen ? FullScreenMode.FullScreenWindow : FullScreenMode.Windowed);
-        }
-        else
-        {
-            Screen.fullScreen = fullscreen;
-        }
-
-        UpdateDisplayLabels(fullscreen);
-    }
-
-    private void UpdateDisplayLabels(bool fullscreen)
-    {
-        TMPro.TMP_Text fullscreenText = fullscreenButton != null ? fullscreenButton.GetComponentInChildren<TMPro.TMP_Text>() : null;
-        TMPro.TMP_Text resolutionText = resolutionButton != null ? resolutionButton.GetComponentInChildren<TMPro.TMP_Text>() : null;
-
-        if (fullscreenText != null)
-            fullscreenText.text = fullscreen ? "Fullscreen: On" : "Fullscreen: Off";
-
-        if (resolutionText != null && resolutions.Length > 0)
-            resolutionText.text = $"{resolutions[resolutionIndex].x} x {resolutions[resolutionIndex].y}";
-
-        TMPro.TMP_Text particlesText = particlesButton != null ? particlesButton.GetComponentInChildren<TMPro.TMP_Text>() : null;
-        if (particlesText != null)
-            particlesText.text = "Particles: " + ParticleQuality.Names[ParticleQuality.Level];
     }
 
     private bool openedFromMainMenu;
@@ -139,21 +85,62 @@ public class PauseManager : MonoBehaviour
         if (panel == null)
             return;
 
+        if (panel == achievementsPanel && achievementsList != null)
+            achievementsList.text = Achievements.ListText();
+
         openedFromMainMenu = true;
         MainMenuManager.Instance?.mainMenuPanel.SetActive(false);
 
         foreach (GameObject button in GameOnlyButtons)
             SetPanel(button, panel != pausePanel);
 
+        if (panel == pausePanel)
+            DressPausePanel(false);
         SetPanel(panel, true);
+    }
+
+    private GameObject pauseDim;
+
+    // In a match the panel is titled Paused and the frozen kitchen stays visible, dimmed, behind it;
+    // from the title screen it's Options over the space backdrop.
+    private void DressPausePanel(bool inGame)
+    {
+        if (pausePanel == null)
+            return;
+
+        // Only while closed: PanelFadeIn balances its backdrop count on disable using this flag.
+        var fade = pausePanel.GetComponent<PanelFadeIn>();
+        if (fade != null && !pausePanel.activeSelf)
+            fade.useBackdrop = !inGame;
+
+        if (pauseDim == null)
+        {
+            var dim = new GameObject("Pause Dim", typeof(RectTransform), typeof(Image));
+            var r = (RectTransform)dim.transform;
+            r.SetParent(pausePanel.transform, false);
+            r.SetAsFirstSibling();
+            r.sizeDelta = new Vector2(6000f, 6000f); // well past any screen edge
+            var img = dim.GetComponent<Image>();
+            img.color = new Color(0.05f, 0.03f, 0.1f, 0.6f);
+            img.raycastTarget = true; // clicks don't reach the HUD underneath
+            pauseDim = dim;
+        }
+        pauseDim.SetActive(inGame);
+
+        Transform title = pausePanel.transform.Find("Options");
+        if (title != null && title.TryGetComponent(out TMPro.TMP_Text text))
+            text.text = inGame ? "Paused" : "Options";
     }
 
     private void ReturnToMainMenu()
     {
         openedFromMainMenu = false;
+        howToPlayFromSettings = false;
 
         SetPanel(pausePanel, false);
         SetPanel(howToPlayPanel, false);
+        SetPanel(creditsPanel, false);
+        SetPanel(achievementsPanel, false);
 
         foreach (GameObject button in GameOnlyButtons)
             SetPanel(button, true);
@@ -169,7 +156,12 @@ public class PauseManager : MonoBehaviour
         if (openedFromMainMenu)
         {
             if (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.JoystickButton1))
-                ReturnToMainMenu();
+            {
+                if (howToPlayFromSettings && howToPlayPanel != null && howToPlayPanel.activeSelf)
+                    BackToPausePanel();
+                else
+                    ReturnToMainMenu();
+            }
             return;
         }
 
@@ -198,6 +190,7 @@ public class PauseManager : MonoBehaviour
         isPaused = true;
         Time.timeScale = 0f;
 
+        DressPausePanel(true);
         SetPanel(pausePanel, true);
         SetPanel(howToPlayPanel, false);
     }
@@ -226,22 +219,46 @@ public class PauseManager : MonoBehaviour
         SetPanel(howToPlayPanel, false);
     }
 
+    // How To Play doubles as the key binding screen; opened from Options it returns to Options.
+    private bool howToPlayFromSettings;
+    private string returnFocusRow;
+
     public void OpenHowToPlay()
     {
+        howToPlayFromSettings = true;
+        returnFocusRow = null;
         SetPanel(pausePanel, false);
         SetPanel(howToPlayPanel, true);
     }
 
+    public void OpenKeyBindings()
+    {
+        OpenHowToPlay();
+        returnFocusRow = "Key Bindings";
+    }
+
     public void BackToPausePanel()
     {
-        if (openedFromMainMenu)
+        if (openedFromMainMenu && !howToPlayFromSettings)
         {
             ReturnToMainMenu();
             return;
         }
 
+        howToPlayFromSettings = false;
+        SettingsMenu settings = pausePanel != null ? pausePanel.GetComponent<SettingsMenu>() : null;
+        DressPausePanel(!openedFromMainMenu);
         SetPanel(pausePanel, true);
         SetPanel(howToPlayPanel, false);
+
+        // Rows are rebuilt on open, so look the row up after the panel is back.
+        if (settings != null && returnFocusRow != null)
+        {
+            var focus = pausePanel.GetComponent<SelectFirstOnEnable>();
+            Selectable row = settings.RowFor(returnFocusRow);
+            if (focus != null && row != null)
+                focus.FocusNextOpen(row);
+        }
     }
 
     public void Retry()
@@ -269,36 +286,6 @@ public class PauseManager : MonoBehaviour
         StoryMode.CurrentIndex = -1;
 
         PaperWipe.ReloadScene();
-    }
-
-    private void SetupVolumeSliders()
-    {
-        if (AudioManager.Instance == null)
-            return;
-
-        if (bgmSlider != null)
-        {
-            bgmSlider.value = AudioManager.Instance.GetMusicVolume();
-            bgmSlider.onValueChanged.AddListener(SetBGMVolume);
-        }
-
-        if (sfxSlider != null)
-        {
-            sfxSlider.value = AudioManager.Instance.GetSFXVolume();
-            sfxSlider.onValueChanged.AddListener(SetSFXVolume);
-        }
-    }
-
-    public void SetBGMVolume(float value)
-    {
-        if (AudioManager.Instance != null)
-            AudioManager.Instance.SetMusicVolume(value);
-    }
-
-    public void SetSFXVolume(float value)
-    {
-        if (AudioManager.Instance != null)
-            AudioManager.Instance.SetSFXVolume(value);
     }
 
     private void SetPanel(GameObject panel, bool active)

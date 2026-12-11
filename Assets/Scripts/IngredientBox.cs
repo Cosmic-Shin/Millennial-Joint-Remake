@@ -16,20 +16,20 @@ public class IngredientBox : BaseStation, IInteractable
         ItemType.DogBun,
         ItemType.HotDogRaw,
         ItemType.ShrimpRaw,
-        ItemType.DonutRaw
+        ItemType.DonutRaw,
+        ItemType.OnionRingsRaw,
+        ItemType.MeatballsRaw
     };
 
     [Header("Smart Suggestion")]
-    [Tooltip("Plates on counters within this distance of the box are checked for their next ingredient")]
-    public float suggestionPlateRadius = 15f;
     public Color suggestionTextColor = new Color(0.05f, 0.5f, 0.1f);
 
     private static readonly (string name, ItemType[] items)[] Categories =
     {
         ("Breads", new[] { ItemType.Bun, ItemType.Bread, ItemType.DogBun }),
-        ("Meats", new[] { ItemType.PattyRaw, ItemType.ChickenRaw, ItemType.HamRaw, ItemType.HotDogRaw, ItemType.ShrimpRaw }),
+        ("Meats", new[] { ItemType.PattyRaw, ItemType.ChickenRaw, ItemType.HamRaw, ItemType.HotDogRaw, ItemType.ShrimpRaw, ItemType.MeatballsRaw }),
         ("Sweets", new[] { ItemType.DonutRaw }),
-        ("Produce", new[] { ItemType.VeggieRaw, ItemType.FrozenFries })
+        ("Produce", new[] { ItemType.VeggieRaw, ItemType.FrozenFries, ItemType.OnionRingsRaw })
     };
 
     private PlayerControl currentPlayer;
@@ -78,7 +78,7 @@ public class IngredientBox : BaseStation, IInteractable
         if (currentPlayer.emoteSelectionText != null)
             normalTextColor = currentPlayer.emoteSelectionText.color;
 
-        suggestion = FindSuggestion();
+        suggestion = GameSettings.Hints ? FindSuggestion() : null;
         categoryIndex = Mathf.Max(0, groups.FindIndex(g => suggestion.HasValue && g.items.Contains(suggestion.Value)));
         choosingCategory = groups.Count > 1;
         if (!choosingCategory)
@@ -191,6 +191,8 @@ public class IngredientBox : BaseStation, IInteractable
             case ItemType.HotDogRaw: return "Raw Hotdog";
             case ItemType.ShrimpRaw: return "Raw Shrimp";
             case ItemType.DonutRaw: return "Donut Dough";
+            case ItemType.OnionRingsRaw: return "Raw Onion Rings";
+            case ItemType.MeatballsRaw: return "Raw Meatballs";
             default: return type.ToString();
         }
     }
@@ -233,90 +235,89 @@ public class IngredientBox : BaseStation, IInteractable
         UpdateIngredientSelectionText();
     }
 
+    // Walk orders VIP-first then by least time left. Each order claims box ingredients already in play
+    // (held, on counters/stoves/fryers, dropped, or on a plate); the first one nobody has fetched yet is the suggestion.
+    // So a burger suggests Bun, then Patty once a bun is out, then Veggie, then moves on to the next order.
+    // ponytail: in-play items are shared across all orders/players, so a stray bun counts toward the top burger.
     private ItemType? FindSuggestion()
     {
-        ItemType? fromPlate = NextIngredientForNearbyPlate();
-        if (fromPlate.HasValue && Offers(fromPlate.Value))
-            return fromPlate;
+        if (OrderManager.Instance == null || currentPlayer == null)
+            return null;
 
-        ItemType? fromOrder = FirstIngredientForUrgentOrder();
-        if (fromOrder.HasValue && Offers(fromOrder.Value))
-            return fromOrder;
+        Dictionary<ItemType, int> inPlay = CountIngredientsInPlay();
+        foreach (QueuedOrder order in OrderManager.Instance.OrdersByPriority(currentPlayer))
+            foreach (ItemType need in Recipe(order.item.type))
+            {
+                if (inPlay.TryGetValue(need, out int n) && n > 0)
+                    inPlay[need] = n - 1;
+                else if (Offers(need))
+                    return need;
+            }
 
         return null;
     }
 
     private bool Offers(ItemType item) => System.Array.IndexOf(selectableIngredients, item) >= 0 && StoryMode.Stocks(item);
 
-    private ItemType? NextIngredientForNearbyPlate()
+    private static Dictionary<ItemType, int> CountIngredientsInPlay()
     {
-        bool pattyOnStove = false, hotdogOnStove = false;
-        foreach (StoveCounter stove in FindObjectsByType<StoveCounter>(FindObjectsSortMode.None))
+        var counts = new Dictionary<ItemType, int>();
+        void Add(ItemType t) { if (t != ItemType.None) counts[t] = counts.TryGetValue(t, out int n) ? n + 1 : 1; }
+        void AddItem(KitchenItemData d)
         {
-            ItemType t = stove.storedItem.type;
-            pattyOnStove |= t == ItemType.PattyRaw || t == ItemType.PattyCooked;
-            hotdogOnStove |= t == ItemType.HotDogRaw || t == ItemType.HotDogCooked;
+            if (d == null) return;
+            if (!d.IsPlate) { Add(AsBoxIngredient(d.type)); return; }
+            if (d.plateHasBun) Add(ItemType.Bun);
+            if (d.plateHasPatty) Add(ItemType.PattyRaw);
+            if (d.plateHasVeggie) Add(ItemType.VeggieRaw);
+            if (d.plateHasBread) Add(ItemType.Bread);
+            if (d.plateHasHam) Add(ItemType.HamRaw);
+            if (d.plateHasFries) Add(ItemType.FrozenFries);
+            if (d.plateHasChicken) Add(ItemType.ChickenRaw);
+            if (d.plateHasDogBun) Add(ItemType.DogBun);
+            if (d.plateHasHotdog) Add(ItemType.HotDogRaw);
+            if (d.plateHasShrimp) Add(ItemType.ShrimpRaw);
+            if (d.plateHasDonut) Add(ItemType.DonutRaw);
+            if (d.plateHasOnionRings) Add(ItemType.OnionRingsRaw);
+            if (d.plateHasMeatballs) Add(ItemType.MeatballsRaw);
         }
 
-        float bestDistance = suggestionPlateRadius;
-        ItemType? best = null;
-
-        foreach (CounterTop counter in FindObjectsByType<CounterTop>(FindObjectsSortMode.None))
-        {
-            KitchenItemData plate = counter.storedItem;
-            if (!plate.IsPlate)
-                continue;
-
-            float distance = Vector3.Distance(transform.position, counter.transform.position);
-            if (distance >= bestDistance)
-                continue;
-
-            ItemType? next = NextFor(plate, pattyOnStove, hotdogOnStove);
-            if (next.HasValue)
-            {
-                bestDistance = distance;
-                best = next;
-            }
-        }
-
-        return best;
+        foreach (var p in FindObjectsByType<PlayerControl>(FindObjectsSortMode.None)) AddItem(p.heldItem);
+        foreach (var c in FindObjectsByType<CounterTop>(FindObjectsSortMode.None)) AddItem(c.storedItem);
+        foreach (var s in FindObjectsByType<StoveCounter>(FindObjectsSortMode.None)) AddItem(s.storedItem);
+        foreach (var s in FindObjectsByType<StorageStation>(FindObjectsSortMode.None)) AddItem(s.storedItem);
+        foreach (var d in FindObjectsByType<DroppedItem>(FindObjectsSortMode.None)) AddItem(d.item);
+        return counts;
     }
 
-    private static ItemType? NextFor(KitchenItemData p, bool pattyOnStove, bool hotdogOnStove)
+    // Cooked items count as the raw ingredient they came from.
+    private static ItemType AsBoxIngredient(ItemType t) => t switch
     {
-        bool onlyBun = p.plateHasBun && !p.plateHasPatty && !p.plateHasVeggie;
-        if (onlyBun) return pattyOnStove ? ItemType.VeggieRaw : ItemType.PattyRaw;
-        if (p.plateHasBun && p.plateHasPatty && !p.plateHasVeggie) return ItemType.VeggieRaw;
-        if (p.plateHasBread && !p.plateHasHam) return ItemType.HamRaw;
-        if (p.plateHasDogBun && !p.plateHasHotdog && !hotdogOnStove) return ItemType.HotDogRaw;
-        return null;
-    }
+        ItemType.PattyCooked => ItemType.PattyRaw,
+        ItemType.FriesCooked => ItemType.FrozenFries,
+        ItemType.ChickenCooked => ItemType.ChickenRaw,
+        ItemType.HotDogCooked => ItemType.HotDogRaw,
+        ItemType.ShrimpCooked => ItemType.ShrimpRaw,
+        ItemType.DonutCooked => ItemType.DonutRaw,
+        ItemType.OnionRingsCooked => ItemType.OnionRingsRaw,
+        ItemType.MeatballsCooked => ItemType.MeatballsRaw,
+        _ => t
+    };
 
-    private ItemType? FirstIngredientForUrgentOrder()
+    // Box ingredients each dish needs, in the order they should be fetched.
+    private static ItemType[] Recipe(OrderItemType dish) => dish switch
     {
-        if (OrderManager.Instance == null || currentPlayer == null)
-            return null;
-
-        QueuedOrder mostUrgent = OrderManager.Instance.MostUrgentOrder(currentPlayer, dish => StartingIngredient(dish).HasValue);
-        return mostUrgent != null ? StartingIngredient(mostUrgent.item.type) : null;
-    }
-
-    private static ItemType? StartingIngredient(OrderItemType dish)
-    {
-        switch (dish)
-        {
-            case OrderItemType.Burger: return ItemType.Bun;
-            case OrderItemType.Sandwich: return ItemType.Bread;
-            case OrderItemType.ChiliDog: return ItemType.DogBun;
-            case OrderItemType.Fries: return ItemType.FrozenFries;
-            case OrderItemType.FriedChicken: return ItemType.ChickenRaw;
-            case OrderItemType.ShrimpTempura: return ItemType.ShrimpRaw;
-            case OrderItemType.ChocolateDonut:
-            case OrderItemType.StrawberryDonut:
-            case OrderItemType.GalaxyDonut: return ItemType.DonutRaw;
-            default: return null;
-        }
-    }
+        OrderItemType.Burger => new[] { ItemType.Bun, ItemType.PattyRaw, ItemType.VeggieRaw },
+        OrderItemType.Sandwich => new[] { ItemType.Bread, ItemType.HamRaw },
+        OrderItemType.ChiliDog => new[] { ItemType.DogBun, ItemType.HotDogRaw },
+        OrderItemType.Fries => new[] { ItemType.FrozenFries },
+        OrderItemType.FriedChicken => new[] { ItemType.ChickenRaw },
+        OrderItemType.ShrimpTempura => new[] { ItemType.ShrimpRaw },
+        OrderItemType.OnionRings => new[] { ItemType.OnionRingsRaw },
+        OrderItemType.Meatballs => new[] { ItemType.MeatballsRaw },
+        OrderItemType.ChocolateDonut or OrderItemType.StrawberryDonut or OrderItemType.GalaxyDonut => new[] { ItemType.DonutRaw },
+        _ => System.Array.Empty<ItemType>()
+    };
 
     private void LateUpdate()
     {

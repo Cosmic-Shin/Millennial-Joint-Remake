@@ -43,6 +43,8 @@ public class AudioManager : MonoBehaviour
     [SerializeField] private AudioClip finishedDrinkCoffeeSFX;
     [SerializeField] private AudioClip startChiliSFX;
     [SerializeField] private AudioClip finishedChiliSFX;
+    [SerializeField] private AudioClip startGlazeSFX;
+    [SerializeField] private AudioClip finishedGlazeSFX;
 
     [Header("Game Event Sounds")]
     [SerializeField] private AudioClip countdownBeepSFX;
@@ -67,6 +69,7 @@ public class AudioManager : MonoBehaviour
     [Header("Volume")]
     [Range(0f, 1f)] [SerializeField] private float sfxVolume = 1f;
     [Range(0f, 1f)] [SerializeField] private float musicVolume = 0.7f;
+    [Range(0f, 1f)] [SerializeField] private float uiVolume = 1f;
 
     private void Awake()
     {
@@ -83,6 +86,7 @@ public class AudioManager : MonoBehaviour
 
         sfxVolume = PlayerPrefs.GetFloat("SFXVolume", sfxVolume);
         musicVolume = PlayerPrefs.GetFloat("MusicVolume", musicVolume);
+        uiVolume = PlayerPrefs.GetFloat("UIVolume", uiVolume);
 
         SetupSources();
     }
@@ -247,10 +251,25 @@ public class AudioManager : MonoBehaviour
         next.PlayOneShot(clip, sfxVolume * volumeScale);
     }
 
-    public void PlayButtonClickSFX()
+    public void PlayButtonClickSFX() => PlayUISFX(buttonClickSFX);
+
+    // Menu clicks and chalk hovers: on their own UI volume, separate from gameplay sounds.
+    public void PlayUISFX(AudioClip clip)
     {
-        PlaySFX(buttonClickSFX);
+        if (clip == null || sfxSource == null)
+            return;
+        if (uiSource == null)
+        {
+            uiSource = new GameObject("UI_SFX_Source").AddComponent<AudioSource>();
+            uiSource.transform.SetParent(transform);
+            uiSource.playOnAwake = false;
+            uiSource.ignoreListenerPause = true;
+            uiSource.outputAudioMixerGroup = sfxSource.outputAudioMixerGroup;
+        }
+        uiSource.PlayOneShot(clip, uiVolume);
     }
+
+    private AudioSource uiSource;
 
     public void PlayOneShot(AudioClip clip) => PlaySFX(clip);
 
@@ -260,7 +279,7 @@ public class AudioManager : MonoBehaviour
     public void PlayPenaltySFX() => PlaySFX(penaltySFX);
     public void PlayFreezeSFX() => PlaySFX(freezeSFX);
     public void PlayComboLostSFX() => PlaySFX(comboLostSFX);
-    public void PlayChalkHoverSFX() => PlaySFX(chalkHoverSFX);
+    public void PlayChalkHoverSFX() => PlayUISFX(chalkHoverSFX);
     public void PlayPadSFX() => PlayVariedSFX(padWhooshSFX);
     public void PlayPowerUpSFX() => PlayVariedSFX(powerUpSFX);
     public void PlayTrashSFX() => PlayVariedSFX(trashSFX);
@@ -309,6 +328,8 @@ public class AudioManager : MonoBehaviour
     public void PlayFinishedDrinkCoffeeSFX() => PlayVariedSFX(finishedDrinkCoffeeSFX);
     public void PlayStartChiliSFX() => PlayVariedSFX(startChiliSFX);
     public void PlayFinishedChiliSFX() => PlayVariedSFX(finishedChiliSFX);
+    public void PlayStartGlazeSFX() => PlayVariedSFX(startGlazeSFX);
+    public void PlayFinishedGlazeSFX() => PlayVariedSFX(finishedGlazeSFX);
 
     public void SetSFXVolume(float volume)
     {
@@ -327,6 +348,14 @@ public class AudioManager : MonoBehaviour
         if (musicSource != null)
             musicSource.volume = musicVolume;
     }
+
+    public void SetUIVolume(float volume)
+    {
+        uiVolume = Mathf.Clamp01(volume);
+        PlayerPrefs.SetFloat("UIVolume", uiVolume);
+    }
+
+    public float GetUIVolume() => uiVolume;
 
     public float GetSFXVolume()
     {

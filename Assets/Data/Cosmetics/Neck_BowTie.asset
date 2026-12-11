@@ -19,3 +19,12 @@ MonoBehaviour:
   extraParts: []
   hides: []
   conflicts: []
+  lift: 0
+  fixes:
+  - part: 
+    material: 
+    move: {x: 0, y: 0.015, z: 0.035}
+    scale: {x: 1, y: 1, z: 1}
+    rotate: {x: 0, y: 0, z: 0}
+    pivotTop: 0
+    maxForward: 0

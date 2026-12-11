@@ -236,7 +236,7 @@ public class PowerUp : MonoBehaviour
         if (StoryMode.IsActive)
             return StoryMode.RandomFinishedMeal();
 
-        int randomChoice = Random.Range(0, 5);
+        int randomChoice = Random.Range(0, 7);
 
         KitchenItemData food = new KitchenItemData();
 
@@ -268,6 +268,16 @@ public class PowerUp : MonoBehaviour
                 food.Set(ItemType.Plate);
                 food.plateHasDonut = true;
                 food.donutGlaze = (DonutGlaze)Random.Range(1, 4);
+                break;
+
+            case 5:
+                food.Set(ItemType.Plate);
+                food.plateHasOnionRings = true;
+                break;
+
+            case 6:
+                food.Set(ItemType.Plate);
+                food.plateHasMeatballs = true;
                 break;
         }
 

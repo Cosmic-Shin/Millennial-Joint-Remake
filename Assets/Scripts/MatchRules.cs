@@ -110,7 +110,7 @@ public class MatchRules : MonoBehaviour
         float[] speed = { 0.75f, 1f, 1.25f, 1.5f };
         Add("Player Speed", "Rules_Speed", speed, new[] { "Slow", "Normal", "Fast", "Very Fast" }, 1f);
 
-        Add("Unlimited Stamina", "Rules_Stamina", new[] { 0f, 1f }, new[] { "Off", "On" }, 0f);
+        Add("Stamina", "Rules_Stamina", new[] { 0f, 1f }, new[] { "Normal", "Unlimited" }, 0f);
 
         float[] drops = { 0f, 2f, 1f, 0.5f, 0.25f };
         Add("Power-Up Drops", "Rules_PowerUps", drops, new[] { "Off", "Rare", "Normal", "Often", "Frantic" }, 1f);
@@ -229,7 +229,7 @@ public class MatchRules : MonoBehaviour
                     break;
                 case "Order Patience": OrderTimeMultiplier = rule.Value; break;
                 case "Player Speed": MoveSpeedMultiplier = rule.Value; break;
-                case "Unlimited Stamina": UnlimitedStamina = rule.Value > 0f; break;
+                case "Stamina": UnlimitedStamina = rule.Value > 0f; break;
                 case "Power-Up Drops": PowerUpIntervalMultiplier = rule.Value; break;
             }
         }

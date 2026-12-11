@@ -24,3 +24,12 @@ MonoBehaviour:
   - Apron_Waist
   conflicts:
   - {fileID: 11400000, guid: acc9a5e570caef044a59eabce5c3326c, type: 2}
+  lift: 0
+  fixes:
+  - part: 
+    material: 
+    move: {x: 0, y: 0, z: 0}
+    scale: {x: 0.9, y: 1, z: 1}
+    rotate: {x: 0, y: 0, z: 0}
+    pivotTop: 0
+    maxForward: 0

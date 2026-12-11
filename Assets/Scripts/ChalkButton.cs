@@ -41,7 +41,7 @@ public class ChalkButton : MonoBehaviour, IPointerEnterHandler, IPointerMoveHand
         if (drawn && target < 1f)
         {
             if (hoverSound != null)
-                AudioManager.Instance?.PlayOneShot(hoverSound);
+                AudioManager.Instance?.PlayUISFX(hoverSound);
             else
                 AudioManager.Instance?.PlayChalkHoverSFX();
         }

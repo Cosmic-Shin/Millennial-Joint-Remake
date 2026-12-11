@@ -1,15 +1,15 @@
 using TMPro;
 using UnityEngine;
 
-// Floating name tags over the stations players fetch from, so they're easy to find at a glance.
+// Floating name tag over every station, so each one is easy to find at a glance.
 public class StationLabels : MonoBehaviour
 {
     public TMP_FontAsset font;
     [Tooltip("Optional outlined font material (e.g. the HUD Outline one)")]
     public Material fontMaterial;
     public float fontSize = 5.5f;
-    [Tooltip("Stations of the same kind closer than this share one tag")]
-    public float mergeDistance = 2.5f;
+    [Tooltip("Tags shrink down to this to fit over narrow stations")]
+    public float minFontSize = 3f;
     public float heightAboveStation = 0.45f;
     public Color color = new Color(1f, 0.92f, 0.6f);
 
@@ -20,22 +20,39 @@ public class StationLabels : MonoBehaviour
         Add<CupTable>("Cups");
         Add<TrashBin>("Trash");
         Add<DonutGlazeStation>("Donut Glaze");
+        Add<StoveCounter>("Grill");
+        Add<FryerCounter>("Fryer");
+        Add<ChiliPotCounter>("Chili");
+        Add<CoffeeMachine>("Coffee");
+        Add<DrinkMachine>("Soda");
+        Add<IceCreamMachine>("Ice Cream");
+        Add<ServingCounter>("Serving");
+
+        ApplySetting();
+        GameSettings.Changed += ApplySetting;
+    }
+
+    private void OnDestroy() => GameSettings.Changed -= ApplySetting;
+
+    private readonly System.Collections.Generic.List<TextMeshPro> labels = new System.Collections.Generic.List<TextMeshPro>();
+
+    // Settings > Station Labels. Toggles the text, not the object, so the cook ring's own hiding still works.
+    private void ApplySetting()
+    {
+        bool on = GameSettings.StationLabels;
+        foreach (TextMeshPro label in labels)
+            if (label != null)
+                label.enabled = on;
     }
 
     private void Add<T>(string text) where T : BaseStation
     {
-        var placed = new System.Collections.Generic.List<Vector3>();
         foreach (T station in FindObjectsByType<T>(FindObjectsInactive.Include, FindObjectsSortMode.None))
         {
             Bounds b = new Bounds(station.transform.position, Vector3.zero);
             foreach (Renderer r in station.GetComponentsInChildren<Renderer>(true))
                 if (!(r is ParticleSystemRenderer))
                     b.Encapsulate(r.bounds);
-
-            // Side-by-side stations of the same kind share one tag.
-            if (placed.Exists(p => Vector3.Distance(p, b.center) < mergeDistance))
-                continue;
-            placed.Add(b.center);
 
             var go = new GameObject("Label");
             go.transform.SetParent(station.transform, true);
@@ -51,8 +68,15 @@ public class StationLabels : MonoBehaviour
                 label.fontSharedMaterial = fontMaterial;
             label.fontSize = fontSize;
             label.color = color;
-            label.alignment = TextAlignmentOptions.Center;
-            label.rectTransform.sizeDelta = new Vector2(6f, 1.5f);
+            label.alignment = TextAlignmentOptions.Bottom;
+            label.rectTransform.pivot = new Vector2(0.5f, 0f); // two-line tags grow upward, not into the station
+            // As wide as the station's long side, shrinking the text so neighbours never overlap.
+            label.rectTransform.sizeDelta = new Vector2(Mathf.Max(b.size.x, b.size.z, 1.2f) * 0.9f, 1.5f);
+            label.enableAutoSizing = true;
+            label.fontSizeMax = fontSize;
+            label.fontSizeMin = minFontSize;
+            label.textWrappingMode = TextWrappingModes.Normal; // "Ice Cream" goes to two lines rather than tiny
+            labels.Add(label);
 
             go.AddComponent<Billboard>();
             go.AddComponent<Bob>();

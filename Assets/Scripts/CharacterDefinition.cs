@@ -1,6 +1,6 @@
 using UnityEngine;
 
-[CreateAssetMenu(menuName = "Millennial Joint/Character")]
+[CreateAssetMenu(menuName = "Big Bang Burgers/Character")]
 public class CharacterDefinition : ScriptableObject
 {
     public string displayName;
@@ -11,4 +11,6 @@ public class CharacterDefinition : ScriptableObject
     public string partPrefix;
     [Tooltip("Animator for this chef (override of the shared chef controller).")]
     public RuntimeAnimatorController animator;
+    [Tooltip("Reshapes parts that only sit wrong on this chef")]
+    public PartFix[] partFixes = new PartFix[0];
 }

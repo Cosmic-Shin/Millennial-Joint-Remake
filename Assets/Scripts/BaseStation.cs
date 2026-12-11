@@ -185,7 +185,7 @@ public class BaseStation : MonoBehaviour
         // Re-tint every frame: highlight and other tints elsewhere would otherwise wipe it.
         while (IsLocked)
         {
-            VisualFx.Tint(gameObject, LockColor, 0.55f + 0.15f * Mathf.Sin(Time.time * 6f));
+            VisualFx.Tint(gameObject, LockColor, 0.55f + 0.15f * GameSettings.Wave(6f));
             yield return null;
         }
 
@@ -228,7 +228,10 @@ public class BaseStation : MonoBehaviour
     private static Sprite ringSprite;
     private UnityEngine.UI.Image cookRing;
 
-    // Timer ring around the cooking icon. A child of the icon, so it hides with it.
+    private Vector3 cookRingScale;
+
+    // Timer ring over the station. Its own camera-facing canvas (the old icon panels face all sorts of ways
+    // and sank into some models), shown only while the icon's panel is active.
     protected void SetCookRing(UnityEngine.UI.Image icon, float fill, Color color)
     {
         if (icon == null)
@@ -238,13 +241,32 @@ public class BaseStation : MonoBehaviour
         {
             if (ringSprite == null)
                 ringSprite = MakeRingSprite();
-            cookRing = new GameObject("Cook Ring", typeof(RectTransform), typeof(UnityEngine.UI.Image)).GetComponent<UnityEngine.UI.Image>();
-            RectTransform rt = cookRing.rectTransform, irt = icon.rectTransform;
-            rt.SetParent(irt, false);
-            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
-            // Same round world size on every station, whatever the icon's scale or shape.
-            Vector3 s = irt.lossyScale;
-            rt.sizeDelta = new Vector2(CookRingWorldSize / s.x, CookRingWorldSize / s.y);
+            var go = new GameObject("Cook Ring", typeof(RectTransform), typeof(Canvas), typeof(UnityEngine.UI.Image), typeof(Billboard), typeof(CookRingVisibility));
+            go.layer = icon.gameObject.layer;
+            go.GetComponent<Canvas>().renderMode = RenderMode.WorldSpace;
+            go.GetComponent<Canvas>().enabled = false; // first SetShown(true) also hides the name tag
+            cookRing = go.GetComponent<UnityEngine.UI.Image>();
+            RectTransform rt = cookRing.rectTransform;
+            rt.SetParent(transform, false);
+            rt.sizeDelta = Vector2.one;
+            cookRingScale = Vector3.one * CookRingWorldSize / Mathf.Max(0.01f, transform.lossyScale.y);
+
+            // Above the station model, so no part of the ring is hidden inside it.
+            float top = transform.position.y;
+            foreach (Renderer r in GetComponentsInChildren<Renderer>(true))
+                if (!(r is ParticleSystemRenderer) && r.GetComponent<TMPro.TMP_Text>() == null)
+                    top = Mathf.Max(top, r.bounds.max.y);
+            Vector3 p = icon.transform.position;
+            rt.position = new Vector3(p.x, Mathf.Max(p.y, top + CookRingWorldSize * 0.5f + 0.1f), p.z);
+
+            var vis = go.GetComponent<CookRingVisibility>();
+            vis.icon = icon.gameObject;
+            vis.canvas = go.GetComponent<Canvas>();
+            vis.ring = cookRing;
+            vis.baseScale = cookRingScale;
+            Transform label = transform.Find("Label"); // StationLabels tag sits where the ring goes
+            vis.label = label != null ? label.gameObject : null;
+
             cookRing.sprite = ringSprite;
             cookRing.type = UnityEngine.UI.Image.Type.Filled;
             cookRing.fillMethod = UnityEngine.UI.Image.FillMethod.Radial360;
@@ -254,12 +276,69 @@ public class BaseStation : MonoBehaviour
             icon.enabled = false; // the ring replaces the old animated icon
         }
 
+        cookRing.GetComponent<CookRingVisibility>().SetShown(true); // even if the panel closes this same frame
         fill = Mathf.Clamp01(fill);
         cookRing.fillAmount = fill;
         cookRing.color = color;
         // Heartbeat over the last 20% so "almost done" reads at a glance.
-        float beat = Mathf.Clamp01((fill - 0.8f) / 0.2f) * Mathf.Abs(Mathf.Sin(Time.time * 10f));
-        cookRing.rectTransform.localScale = Vector3.one * (1f + 0.12f * beat);
+        float beat = Mathf.Clamp01((fill - 0.8f) / 0.2f) * Mathf.Abs(GameSettings.Wave(10f));
+        cookRing.rectTransform.localScale = cookRingScale * (1f + 0.12f * beat);
+    }
+
+    // Follows the icon panel. A ring that was full when the panel closed pops out instead of vanishing,
+    // so even an insta-cook (done in one frame) shows a flash.
+    private class CookRingVisibility : MonoBehaviour
+    {
+        private const float PopTime = 0.3f;
+
+        public GameObject icon, label;
+        public Canvas canvas;
+        public UnityEngine.UI.Image ring;
+        public Vector3 baseScale;
+        private float pop = -1f;
+
+        private void LateUpdate()
+        {
+            if (icon != null && icon.activeInHierarchy)
+            {
+                pop = -1f;
+                SetShown(true);
+                return;
+            }
+
+            if (!canvas.enabled)
+                return;
+
+            if (pop < 0f)
+            {
+                if (ring.fillAmount < 0.99f)
+                {
+                    SetShown(false);
+                    return;
+                }
+                pop = 0f;
+            }
+
+            pop += Time.deltaTime / PopTime;
+            transform.localScale = baseScale * (1f + 0.6f * pop);
+            Color c = ring.color;
+            c.a = 1f - pop;
+            ring.color = c;
+            if (pop >= 1f)
+            {
+                pop = -1f;
+                SetShown(false);
+            }
+        }
+
+        public void SetShown(bool on)
+        {
+            if (canvas.enabled == on)
+                return;
+            canvas.enabled = on;
+            if (label != null)
+                label.SetActive(!on);
+        }
     }
 
     // White ring with dark ink edges, drawn once.
@@ -273,7 +352,7 @@ public class BaseStation : MonoBehaviour
             {
                 float r = new Vector2(x - n / 2f + 0.5f, y - n / 2f + 0.5f).magnitude / (n / 2f);
                 float a = Mathf.Clamp01((1f - r) * n / 2f) * Mathf.Clamp01((r - 0.7f) * n / 2f);
-                bool ink = r < 0.76f || r > 0.94f;
+                bool ink = r < 0.79f || r > 0.91f; // thick ink so pale fills still read on light floors
                 byte v = ink ? (byte)30 : (byte)255;
                 px[y * n + x] = new Color32(v, v, v, (byte)(a * 255));
             }

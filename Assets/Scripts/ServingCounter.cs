@@ -24,7 +24,9 @@ public class ServingCounter : BaseStation, IInteractable
              player.heldItem.IsCompleteFries ||
              player.heldItem.IsCompleteChiliDog ||
              player.heldItem.IsCompleteTempura ||
-             player.heldItem.IsCompleteDonut);
+             player.heldItem.IsCompleteDonut ||
+             player.heldItem.IsCompleteOnionRings ||
+             player.heldItem.IsCompleteMeatballs);
 
         bool hasCompleteDrink = player.heldItem.IsCompleteDrink;
 

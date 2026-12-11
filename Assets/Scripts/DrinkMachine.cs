@@ -107,7 +107,7 @@ public class DrinkMachine : BaseStation, IInteractable
     {
         isSelectingDrink = true;
 
-        QueuedOrder urgent = OrderManager.Instance != null
+        QueuedOrder urgent = GameSettings.Hints && OrderManager.Instance != null
             ? OrderManager.Instance.MostUrgentOrder(currentPlayer, dish => System.Array.IndexOf(drinkOrders, dish) >= 0)
             : null;
         suggestedDrinkIndex = urgent != null ? System.Array.IndexOf(drinkOrders, urgent.item.type) : -1;

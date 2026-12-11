@@ -117,6 +117,41 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: boot_combat_black
+    second: {fileID: 2100000, guid: 6b8816776b5acb73694472d1a7d32946, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: boot_combat_grey
+    second: {fileID: 2100000, guid: a98647fe161b80dec9ce5ddc2a52183e, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: boot_cowboy_brown
+    second: {fileID: 2100000, guid: e2a214e8bbe9c6751d52490575ffc53d, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: boot_cowboy_tan
+    second: {fileID: 2100000, guid: 64d4748ca3c77ebf03aa3897fcf4c6b6, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: boot_rain_trim
+    second: {fileID: 2100000, guid: 5c3981a844ab26d87b81e5e0309e6043, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: boot_rain_yellow
+    second: {fileID: 2100000, guid: a4e0689e1888df205bd0f521be84762b, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: boot_sole_dark
+    second: {fileID: 2100000, guid: b2609a0bdd2b75508c656018eee38dc1, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: bowtie_planet_orange
     second: {fileID: 2100000, guid: d18264522d67f5d4cad6d5e766652a63, type: 2}
   - first:
@@ -302,6 +337,16 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: crown_ruby
+    second: {fileID: 2100000, guid: 449ab166818668568c529b4839c340b3, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: crown_sapphire
+    second: {fileID: 2100000, guid: f03198c45f952f9cfef12c37ca6cd66c, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: food_bun
     second: {fileID: 2100000, guid: 574c4193f13932a46b82a6191d718999, type: 2}
   - first:
@@ -332,6 +377,21 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: halo_glow
+    second: {fileID: 2100000, guid: f0a389f9f65bcc266ae2e12a945b3a5a, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: hat_band_dark
+    second: {fileID: 2100000, guid: a0d0861e4f7e23534227e820e6a60526, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: hat_cowboy_brown
+    second: {fileID: 2100000, guid: fc434d6e6054aa24dbc01b3d2ea2038c, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: jetpack_flame
     second: {fileID: 2100000, guid: 347ac4b951d23f74e8a7efc26dac679e, type: 2}
   - first:
@@ -354,6 +414,16 @@ ModelImporter:
       assembly: UnityEngine.CoreModule
       name: labcoat_white
     second: {fileID: 2100000, guid: 858c9af04f1adb04db6e5e6ed7ef3d54, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: lens_3d_cyan
+    second: {fileID: 2100000, guid: e52f0f9e8e8afc849b31f6ab6745e527, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: lens_3d_red
+    second: {fileID: 2100000, guid: e39626c901d6a94cea602675de5e3a9f, type: 2}
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
@@ -394,6 +464,26 @@ ModelImporter:
       assembly: UnityEngine.CoreModule
       name: print_ink
     second: {fileID: 2100000, guid: be6e9cc4ae5ffc445beecfebffd2908f, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: scarf_cream
+    second: {fileID: 2100000, guid: 37ef1c359b20631f8e78e7aa3569ad45, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: scarf_red
+    second: {fileID: 2100000, guid: c46f071bca9e67f6e232c00c385aa089, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: slipper_green
+    second: {fileID: 2100000, guid: 6cc3ba5031835d1d3933dffe9f578985, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: sneaker_red
+    second: {fileID: 2100000, guid: 1f95e90587134be10bcc0d1cd5a93145, type: 2}
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
@@ -519,6 +609,36 @@ ModelImporter:
       assembly: UnityEngine.CoreModule
       name: top_stripe_maroon
     second: {fileID: 2100000, guid: c0f9d6099e6a3d640a157f997ceb2867, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: tophat_black
+    second: {fileID: 2100000, guid: 30a037efd7376ab40fd539ac359d61d6, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: viking_horn
+    second: {fileID: 2100000, guid: f39897dbbf44e1ec1d7163de5cf81d93, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: viking_metal
+    second: {fileID: 2100000, guid: c54a55eb16013892121f7305e164f982, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: visor_glow
+    second: {fileID: 2100000, guid: d817a1320b6451b02a2d67fff4595731, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: wing_tip
+    second: {fileID: 2100000, guid: 66d665c28fe736f1ee55080acdc9b508, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: wing_white
+    second: {fileID: 2100000, guid: 52c92b285eb3f8610c3372247b920155, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

@@ -26,21 +26,26 @@ public class StoveCounter : BaseStation, IInteractable
     private bool isOvercooked = false;
     private float overcookTimer = 0f;
 
+    // What each raw item turns into on the stove.
+    private static readonly System.Collections.Generic.Dictionary<ItemType, ItemType> Cooks =
+        new System.Collections.Generic.Dictionary<ItemType, ItemType>
+        {
+            { ItemType.PattyRaw, ItemType.PattyCooked },
+            { ItemType.HotDogRaw, ItemType.HotDogCooked },
+            { ItemType.MeatballsRaw, ItemType.MeatballsCooked },
+        };
+
     public bool CanInteractWith(PlayerControl player)
     {
         if (player == null) return false;
 
         if (storedItem.IsEmpty)
-            return player.heldItem.type == ItemType.PattyRaw ||
-                   player.heldItem.type == ItemType.HotDogRaw;
+            return Cooks.ContainsKey(player.heldItem.type);
 
-        if (storedItem.type == ItemType.PattyRaw ||
-            storedItem.type == ItemType.HotDogRaw ||
-            isCooking)
+        if (Cooks.ContainsKey(storedItem.type) || isCooking)
             return player.heldItem.IsEmpty;
 
-        if (storedItem.type == ItemType.PattyCooked ||
-            storedItem.type == ItemType.HotDogCooked)
+        if (Cooks.ContainsValue(storedItem.type))
             return player.heldItem.IsEmpty;
 
         return false;
@@ -66,8 +71,7 @@ public class StoveCounter : BaseStation, IInteractable
 
         if (storedItem.IsEmpty)
         {
-            if (player.heldItem.type == ItemType.PattyRaw ||
-                player.heldItem.type == ItemType.HotDogRaw)
+            if (Cooks.ContainsKey(player.heldItem.type))
             {
                 storedItem.Set(player.heldItem.type);
                 player.heldItem.Clear();
@@ -80,12 +84,11 @@ public class StoveCounter : BaseStation, IInteractable
                 return;
             }
 
-            Show(player, "Place raw patty or raw hotdog");
+            Show(player, "Place a raw patty, hotdog or meatballs");
             return;
         }
 
-        if (storedItem.type == ItemType.PattyCooked ||
-            storedItem.type == ItemType.HotDogCooked)
+        if (Cooks.ContainsValue(storedItem.type))
         {
             player.heldItem.Set(storedItem.type);
             storedItem.Clear();
@@ -110,7 +113,7 @@ public class StoveCounter : BaseStation, IInteractable
         {
             SetBurnSizzle(true, 0f);
             cookingTimer -= Time.deltaTime * CookRate(cookingPlayer);
-            SetCookRing(cookingUIImage, 1f - cookingTimer / cookingTime, new Color(0.45f, 1f, 0.4f));
+            SetCookRing(cookingUIImage, 1f - cookingTimer / cookingTime, new Color(0.2f, 0.85f, 0.25f));
 
             if (cookingTimer <= 0f)
             {
@@ -150,7 +153,7 @@ public class StoveCounter : BaseStation, IInteractable
         ShowCookingUI(true);
         ThrobFood(storedItemVisualizer, 1f - overcookTimer / overcookTime);
         SetCookRing(cookingUIImage, overcookTimer / overcookTime,
-            Color.Lerp(new Color(1f, 0.3f, 0.2f), Color.white, Mathf.PingPong(Time.time * 4f, 1f)));
+            Color.Lerp(new Color(1f, 0.3f, 0.2f), new Color(1f, 0.85f, 0.2f), 0.5f + 0.5f * GameSettings.Wave(12f)));
 
         if (burnSmoke != null)
         {
@@ -176,10 +179,8 @@ public class StoveCounter : BaseStation, IInteractable
 
     private void FinishCooking()
     {
-        if (storedItem.type == ItemType.PattyRaw)
-            storedItem.Set(ItemType.PattyCooked);
-        else if (storedItem.type == ItemType.HotDogRaw)
-            storedItem.Set(ItemType.HotDogCooked);
+        if (Cooks.TryGetValue(storedItem.type, out ItemType cooked))
+            storedItem.Set(cooked);
 
         UpdateStoredItemVisual();
         ShowCookingUI(false);

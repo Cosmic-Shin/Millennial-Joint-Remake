@@ -23,12 +23,26 @@ public class OrderManager : MonoBehaviour
     public float mangoIceCreamPrice = 5f;
     public float shrimpTempuraPrice = 9f;
     public float donutPrice = 6f;
+    public float onionRingsPrice = 7f;
+    public float meatballsPrice = 9f;
 
     [Header("Order Rewards")]
     public float expiredOrderPenalty = 2f;
     [Tooltip("Bonus (fraction of the price) for serving while at least this much of the order timer is left")]
     public float fastServeTipPercent = 0.25f;
     [Range(0f, 1f)] public float fastServeTimeFraction = 0.5f;
+
+    [Header("Special Customers")]
+    [Tooltip("Chance a new order is a VIP: less time, pays vipPriceMultiplier")]
+    [Range(0f, 1f)] public float vipChance = 0.1f;
+    public float vipPriceMultiplier = 2f;
+    [Range(0.1f, 1f)] public float vipTimeFraction = 0.8f;
+    [Tooltip("Chance a new order is Hasty: much less time, pays hastyPriceMultiplier")]
+    [Range(0f, 1f)] public float hastyChance = 0.12f;
+    public float hastyPriceMultiplier = 1.5f;
+    [Range(0.1f, 1f)] public float hastyTimeFraction = 0.55f;
+    [Tooltip("The opening orders of a match are always regular")]
+    public float specialCustomersAfterSeconds = 20f;
 
     [Header("Difficulty Ramp")]
     [Tooltip("New orders get this much less time per minute played (0.1 = 10% shorter each minute)")]
@@ -95,8 +109,20 @@ public class OrderManager : MonoBehaviour
         float shrink = StoryMode.IsActive ? orderTimeShrinkPerMinute * 0.5f : orderTimeShrinkPerMinute;
         float floor = StoryMode.IsActive ? Mathf.Max(minOrderTimeFraction, 0.7f) : minOrderTimeFraction;
         float fraction = Mathf.Max(floor, 1f - shrink * elapsedTime / 60f);
-        return new QueuedOrder(baseDuration * fraction * MatchRules.OrderTimeMultiplier);
+        float duration = baseDuration * fraction * MatchRules.OrderTimeMultiplier;
+
+        // Story's first two chapters teach the basics, so they keep to regular customers.
+        bool specials = elapsedTime >= specialCustomersAfterSeconds && (!StoryMode.IsActive || StoryMode.CurrentIndex >= 2);
+        float roll = Random.value;
+        if (specials && roll < vipChance)
+            return new QueuedOrder(duration * vipTimeFraction, QueuedOrder.Kind.VIP);
+        if (specials && roll < vipChance + hastyChance)
+            return new QueuedOrder(duration * hastyTimeFraction, QueuedOrder.Kind.Hasty);
+        return new QueuedOrder(duration);
     }
+
+    public float PriceMultiplier(QueuedOrder.Kind kind) =>
+        kind == QueuedOrder.Kind.VIP ? vipPriceMultiplier : kind == QueuedOrder.Kind.Hasty ? hastyPriceMultiplier : 1f;
 
     public bool IsRunning => state == GameState.Playing && countdownRemaining <= 0f;
 
@@ -310,26 +336,45 @@ public class OrderManager : MonoBehaviour
 
         OrderUIManager.Instance?.UpdateGameUI();
 
-        ScoreManager.Instance?.ShowGameEndPanel(
-            won,
-            currentMode,
-            money,
-            currentTime
-        );
+        string call = currentMode == GameMode.SPEED && won ? "GOAL!" : "TIME'S UP!";
+        StartCoroutine(FinishBeat(call, () =>
+        {
+            ScoreManager.Instance?.ShowGameEndPanel(won, currentMode, money, currentTime);
 
-        // The end track is a "game over" sting, which is wrong after clearing a chapter: the win jingle plays instead.
-        if (StoryMode.IsActive && won)
-            AudioManager.Instance?.StopMusic();
-        else
-            AudioManager.Instance?.PlayGameEndBGM();
+            // The end track is a "game over" sting, wrong after a win: the win jingle plays instead.
+            if (won)
+                AudioManager.Instance?.StopMusic();
+            else
+                AudioManager.Instance?.PlayGameEndBGM();
+        }));
+    }
+
+    // The round doesn't just cut to the results: play slows, the call slams in, then the paper wipes over.
+    private System.Collections.IEnumerator FinishBeat(string call, System.Action showResults)
+    {
+        Time.timeScale = 0.25f;
+        OrderUIManager.Instance?.ShowFinishCall(call);
+        yield return new WaitForSecondsRealtime(1.3f);
+        PaperWipe.Play(() =>
+        {
+            OrderUIManager.Instance?.HideCountdown();
+            showResults();
+        });
     }
 
     private void EndVersusGame()
     {
         gameEnding = true;
         state = GameState.Won;
+        StartCoroutine(FinishBeat("TIME'S UP!", ShowVersusResult));
+    }
 
-        AudioManager.Instance?.PlayGameEndBGM();
+    private void ShowVersusResult()
+    {
+        if (player1Money == player2Money)
+            AudioManager.Instance?.PlayGameEndBGM();
+        else
+            AudioManager.Instance?.StopMusic(); // the winner gets the win jingle from the end panel
 
         string result;
         string tallyKey;
@@ -352,6 +397,8 @@ public class OrderManager : MonoBehaviour
 
         PlayerPrefs.SetInt(tallyKey, PlayerPrefs.GetInt(tallyKey, 0) + 1);
         PlayerPrefs.Save();
+        if (player1Money != player2Money)
+            Achievements.OnVersusWin();
 
         VersusUIManager.Instance?.ShowVersusEndPanel(result);
     }
@@ -372,7 +419,7 @@ public class OrderManager : MonoBehaviour
             if (!order.TryServe(item))
                 continue;
 
-            float price = GetPriceForType(order.item.type);
+            float price = GetPriceForType(order.item.type) * PriceMultiplier(order.kind);
             LastServeTip = order.timer >= order.duration * fastServeTimeFraction ? price * fastServeTipPercent : 0f;
 
             int slot = ComboSlot(player.playerNumber);
@@ -385,6 +432,7 @@ public class OrderManager : MonoBehaviour
             stats[slot].served++;
             stats[slot].tips += LastServeTip * LastServeMultiplier;
             stats[slot].bestCombo = Mathf.Max(stats[slot].bestCombo, LastServeMultiplier);
+            Achievements.OnServe(order.kind, LastServeMultiplier);
 
             if (LastServeTip > 0f)
                 AudioManager.Instance?.PlayTipSFX();
@@ -484,24 +532,31 @@ public class OrderManager : MonoBehaviour
             OrderItemType.BubblegumIceCream => bubblegumIceCreamPrice,
             OrderItemType.MangoIceCream => mangoIceCreamPrice,
             OrderItemType.ShrimpTempura => shrimpTempuraPrice,
+            OrderItemType.OnionRings => onionRingsPrice,
+            OrderItemType.Meatballs => meatballsPrice,
             OrderItemType.ChocolateDonut or OrderItemType.StrawberryDonut or OrderItemType.GalaxyDonut => donutPrice,
             _ => 0f
         };
     }
 
     public float GetCurrentTime() => currentTime;
-    public QueuedOrder MostUrgentOrder(PlayerControl player, System.Predicate<OrderItemType> matches)
+    // Unserved orders for this player, VIPs first, then least time left.
+    public List<QueuedOrder> OrdersByPriority(PlayerControl player)
     {
         List<QueuedOrder> queue = currentMode != GameMode.VERSUS || player == null ? orderQueue
             : player.playerNumber == 1 ? player1OrderQueue : player2OrderQueue;
 
-        QueuedOrder best = null;
-        foreach (QueuedOrder order in queue)
-            if (!order.IsServed() && matches(order.item.type) && (best == null || order.timer < best.timer))
-                best = order;
-
-        return best;
+        List<QueuedOrder> open = queue.FindAll(o => !o.IsServed());
+        open.Sort((a, b) =>
+        {
+            bool aVip = a.kind == QueuedOrder.Kind.VIP, bVip = b.kind == QueuedOrder.Kind.VIP;
+            return aVip != bVip ? (aVip ? -1 : 1) : a.timer.CompareTo(b.timer);
+        });
+        return open;
     }
+
+    public QueuedOrder MostUrgentOrder(PlayerControl player, System.Predicate<OrderItemType> matches) =>
+        OrdersByPriority(player).Find(o => matches(o.item.type));
 
     public List<QueuedOrder> GetOrderQueue() => orderQueue;
     public List<QueuedOrder> GetPlayer1OrderQueue() => player1OrderQueue;

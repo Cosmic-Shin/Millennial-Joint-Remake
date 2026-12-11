@@ -47,7 +47,7 @@ public class KitchenItemVisualizer : MonoBehaviour
     }
 
     private static readonly ItemType[] HotFood =
-        { ItemType.PattyCooked, ItemType.ChickenCooked, ItemType.HotDogCooked, ItemType.FriesCooked, ItemType.Chili, ItemType.ShrimpCooked, ItemType.DonutCooked };
+        { ItemType.PattyCooked, ItemType.ChickenCooked, ItemType.HotDogCooked, ItemType.FriesCooked, ItemType.Chili, ItemType.ShrimpCooked, ItemType.DonutCooked, ItemType.OnionRingsCooked, ItemType.MeatballsCooked };
 
     // Arc the current item in from a world point (e.g. the chef's hands) instead of popping in place.
     public void FlyFrom(Vector3 worldFrom, float time = 0.16f)

@@ -1,28 +1,32 @@
 using UnityEngine;
 using UnityEngine.UI;
 
-// Bring a plate with a fried donut, pick a glaze, wait while it's glazed.
-// The flavour the most urgent donut order wants is preselected and shown in green.
+// Bring a plate with a fried donut and press once: glazing starts right away with the flavour the
+// most urgent donut order wants (shown in green). Left/right during the first moment swaps flavour.
 public class DonutGlazeStation : BaseStation, IInteractable
 {
     private static readonly DonutGlaze[] Glazes = { DonutGlaze.Chocolate, DonutGlaze.Strawberry, DonutGlaze.Galaxy };
     private static readonly OrderItemType[] GlazeOrders = { OrderItemType.ChocolateDonut, OrderItemType.StrawberryDonut, OrderItemType.GalaxyDonut };
+    private static readonly Color[] GlazeColors = { new Color(0.55f, 0.32f, 0.18f), new Color(1f, 0.55f, 0.8f), new Color(0.6f, 0.4f, 1f) };
 
     [Header("Smart Suggestion")]
     public Color suggestionTextColor = new Color(0.05f, 0.5f, 0.1f);
 
     [Header("Glazing")]
     public float glazingTime = 2.5f;
+    [Tooltip("Seconds after starting (or after each flavour change) that left/right can still swap the flavour")]
+    public float pickWindow = 0.6f;
     public GameObject glazingUIPanel;
     public Image glazingUIImage;
 
     private PlayerControl currentPlayer;
-    private bool isSelecting;
+    private bool isPicking;
     private bool isGlazing;
     private int selectedIndex;
     private int suggestedIndex = -1;
     private Color normalTextColor = Color.black;
     private float glazingTimer;
+    private float pickTimer;
 
     private static bool HasPlainDonut(KitchenItemData item) =>
         item.IsPlate && item.plateHasDonut && item.donutGlaze == DonutGlaze.None;
@@ -44,13 +48,10 @@ public class DonutGlazeStation : BaseStation, IInteractable
 
         if (isGlazing)
         {
-            Show(player, $"Glazing... {glazingTimer:F1}s left");
-            return;
-        }
-
-        if (isSelecting)
-        {
-            StartGlazing();
+            if (isPicking)
+                ClosePicker(); // second press locks the flavour in
+            else
+                Show(player, $"Glazing... {glazingTimer:F1}s left");
             return;
         }
 
@@ -64,14 +65,12 @@ public class DonutGlazeStation : BaseStation, IInteractable
 
         currentPlayer = player;
         currentPlayer.currentGlazeStation = this;
-        StartSelection();
+        StartGlazing();
     }
 
-    private void StartSelection()
+    private void StartGlazing()
     {
-        isSelecting = true;
-
-        QueuedOrder urgent = OrderManager.Instance != null
+        QueuedOrder urgent = GameSettings.Hints && OrderManager.Instance != null
             ? OrderManager.Instance.MostUrgentOrder(currentPlayer, dish => System.Array.IndexOf(GlazeOrders, dish) >= 0)
             : null;
         suggestedIndex = urgent != null ? System.Array.IndexOf(GlazeOrders, urgent.item.type) : -1;
@@ -86,17 +85,25 @@ public class DonutGlazeStation : BaseStation, IInteractable
         if (currentPlayer.emoteSelectionObject != null)
             currentPlayer.emoteSelectionObject.SetActive(true);
 
+        isGlazing = true;
+        isPicking = true;
+        pickTimer = pickWindow;
+        glazingTimer = glazingTime;
         UpdateSelectionText();
+        ShowGlazingUI(true);
+        Bounce(0.15f);
+        AudioManager.Instance?.PlayStartGlazeSFX();
     }
 
+    // Called every frame by the player while they use this station.
     public void HandleGlazeSelectionInput()
     {
-        if (!isSelecting || currentPlayer == null)
+        if (!isPicking || currentPlayer == null)
             return;
 
-        if (currentPlayer.IsDropItemPressed() ||
-            Vector3.Distance(transform.position, currentPlayer.transform.position) > 3f)
+        if (currentPlayer.IsDropItemPressed())
         {
+            Show(currentPlayer, "Glazing cancelled");
             EndUse();
             return;
         }
@@ -105,6 +112,7 @@ public class DonutGlazeStation : BaseStation, IInteractable
         if (step != 0)
         {
             selectedIndex = StoryMode.NextOnMenu(GlazeOrders, selectedIndex, step);
+            pickTimer = pickWindow;
             UpdateSelectionText();
         }
     }
@@ -118,16 +126,12 @@ public class DonutGlazeStation : BaseStation, IInteractable
         currentPlayer.emoteSelectionText.color = selectedIndex == suggestedIndex ? suggestionTextColor : normalTextColor;
     }
 
-    private void StartGlazing()
+    private void ClosePicker()
     {
-        isSelecting = false;
-        isGlazing = true;
+        isPicking = false;
         HideSelection();
-
-        glazingTimer = glazingTime;
-        ShowGlazingUI(true);
-        Show(currentPlayer, "Glazing " + Glazes[selectedIndex].ToString().ToLower() + "...");
-        AudioManager.Instance?.PlayStartChiliSFX();
+        if (currentPlayer != null)
+            Show(currentPlayer, "Glazing " + Glazes[selectedIndex].ToString().ToLower() + "...");
     }
 
     private void Update()
@@ -135,8 +139,24 @@ public class DonutGlazeStation : BaseStation, IInteractable
         if (!isGlazing)
             return;
 
+        // The plate left the player's hands mid-glaze (stolen, dropped, swapped).
+        if (currentPlayer == null || !HasPlainDonut(currentPlayer.heldItem))
+        {
+            if (currentPlayer != null)
+            {
+                Show(currentPlayer, "Glaze ruined!");
+                currentPlayer.PlayNope();
+            }
+            Bounce(-0.2f);
+            EndUse();
+            return;
+        }
+
+        if (isPicking && (pickTimer -= Time.deltaTime) <= 0f)
+            ClosePicker();
+
         glazingTimer -= Time.deltaTime * CookRate(currentPlayer);
-        SetCookRing(glazingUIImage, 1f - glazingTimer / glazingTime, new Color(1f, 0.55f, 0.85f));
+        SetCookRing(glazingUIImage, 1f - glazingTimer / glazingTime, GlazeColors[selectedIndex]);
 
         if (glazingTimer <= 0f)
             FinishGlazing();
@@ -144,22 +164,20 @@ public class DonutGlazeStation : BaseStation, IInteractable
 
     private void FinishGlazing()
     {
-        if (currentPlayer != null && HasPlainDonut(currentPlayer.heldItem))
-        {
-            currentPlayer.heldItem.donutGlaze = Glazes[selectedIndex];
-            currentPlayer.RefreshHeldItemDisplay();
-            Show(currentPlayer, Glazes[selectedIndex] + " Donut complete!");
-            Sparkle();
-            AudioManager.Instance?.PlayFinishedChiliSFX();
-            AudioManager.Instance?.PlayCounterTopInteractSFX();
-        }
+        currentPlayer.heldItem.donutGlaze = Glazes[selectedIndex];
+        currentPlayer.RefreshHeldItemDisplay();
+        Show(currentPlayer, Glazes[selectedIndex] + " Donut complete!");
+        Bounce(0.2f);
+        VisualFx.Puff(transform.position + fxOffset, GlazeColors[selectedIndex], 22, 0.25f, 2.2f);
+        AudioManager.Instance?.PlayFinishedGlazeSFX();
+        AudioManager.Instance?.PlayCounterTopInteractSFX();
 
         EndUse();
     }
 
     private void EndUse()
     {
-        isSelecting = false;
+        isPicking = false;
         isGlazing = false;
         ShowGlazingUI(false);
         HideSelection();
@@ -196,7 +214,7 @@ public class DonutGlazeStation : BaseStation, IInteractable
 
     private void LateUpdate()
     {
-        if (!isSelecting || currentPlayer == null || currentPlayer.emoteSelectionObject == null)
+        if (!isPicking || currentPlayer == null || currentPlayer.emoteSelectionObject == null)
             return;
 
         Camera cam = Camera.main;

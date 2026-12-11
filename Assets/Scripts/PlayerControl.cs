@@ -130,6 +130,13 @@ public class PlayerControl : MonoBehaviour
     public float droppedItemLifetime = 30f;
 
     private Rigidbody rb;
+    private static PhysicsMaterial noFriction;
+    private static PhysicsMaterial NoFriction => noFriction != null ? noFriction : noFriction = new PhysicsMaterial("PlayerNoFriction")
+    {
+        dynamicFriction = 0f,
+        staticFriction = 0f,
+        frictionCombine = PhysicsMaterialCombine.Minimum
+    };
     private Vector3 direction;
     private bool front, left, back, right;
 
@@ -293,6 +300,12 @@ public class PlayerControl : MonoBehaviour
 
         rb = GetComponent<Rigidbody>();
 
+        // Moving into a wall mid-air pressed against it, and friction held the player up. Movement sets
+        // velocity directly, so the player needs no friction of its own to stand or walk.
+        foreach (Collider c in GetComponentsInChildren<Collider>())
+            if (!c.isTrigger)
+                c.sharedMaterial = NoFriction;
+
         if (animator == null)
             animator = GetComponentInChildren<Animator>();
 
@@ -391,12 +404,13 @@ public class PlayerControl : MonoBehaviour
             if (!IsFrozen && nopeTimer <= 0f)
             {
                 if (reversedTimer > 0f)
-                    VisualFx.Tint(gameObject, reversedTint, 0.35f + 0.15f * Mathf.Sin(Time.time * 8f));
+                    VisualFx.Tint(gameObject, reversedTint, 0.35f + 0.15f * GameSettings.Wave(8f));
                 else
                     VisualFx.ClearTint(gameObject);
             }
         }
 
+        UpdateSprintToggle();
         HandleEmoteSelectionInput();
 
         if (currentIngredientBox != null)
@@ -1163,7 +1177,22 @@ public class PlayerControl : MonoBehaviour
 
     public bool IsRunHeld()
     {
+        if (GameSettings.ToggleSprint)
+            return sprintToggled;
         return Input.GetKey(UsesJoystick ? PadKey(padRunKey) : Run);
+    }
+
+    // Toggle Sprint: tap Run to start; it ends when the player stops or runs out of stamina.
+    private bool sprintToggled;
+
+    private void UpdateSprintToggle()
+    {
+        if (!GameSettings.ToggleSprint)
+            return;
+        if (Input.GetKeyDown(UsesJoystick ? PadKey(padRunKey) : Run))
+            sprintToggled = !sprintToggled;
+        if (direction.sqrMagnitude < 0.01f || sprintOnCooldown)
+            sprintToggled = false;
     }
 
     public bool IsDropItemPressed()

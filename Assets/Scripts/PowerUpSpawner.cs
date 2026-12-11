@@ -73,6 +73,8 @@ public class PowerUpSpawner : MonoBehaviour
             Vector3 spawnPosition = GetRandomPointInCollider(chosenArea);
             if (!IsOpenFloorBelow(spawnPosition))
                 continue;
+            if (NearPlayer(spawnPosition))
+                continue;
 
             Instantiate(
                 powerUpPrefab,
@@ -89,6 +91,20 @@ public class PowerUpSpawner : MonoBehaviour
     [SerializeField] private float clearanceRadius = 0.7f;
     [Tooltip("Anything this low counts as floor (counter tops are ~1 high)")]
     [SerializeField] private float maxFloorHeight = 0.2f;
+
+    [Tooltip("Never drop a power-up this close (flat distance) to a player, so it isn't a free pickup on spawn")]
+    [SerializeField] private float playerClearance = 2f;
+
+    private bool NearPlayer(Vector3 point)
+    {
+        foreach (PlayerControl player in FindObjectsByType<PlayerControl>(FindObjectsSortMode.None))
+        {
+            Vector3 d = player.transform.position - point;
+            if (d.x * d.x + d.z * d.z < playerClearance * playerClearance)
+                return true;
+        }
+        return false;
+    }
 
     private bool IsOpenFloorBelow(Vector3 point)
     {

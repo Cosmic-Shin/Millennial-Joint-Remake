@@ -51,6 +51,8 @@ public class OrderUIManager : MonoBehaviour
     public Sprite chocolateDonutSprite;
     public Sprite strawberryDonutSprite;
     public Sprite galaxyDonutSprite;
+    public Sprite onionRingsSprite;
+    public Sprite meatballsSprite;
 
     [Header("TMP UI")]
     public TextMeshProUGUI moneyText;
@@ -105,8 +107,9 @@ public class OrderUIManager : MonoBehaviour
         text.text = Clock(seconds);
 
         bool urgent = countdown && seconds > 0f && seconds <= warningSeconds;
-        float pulse = urgent ? 0.5f + 0.5f * Mathf.Sin(Time.time * 10f) : 0f;
-        text.color = urgent ? Color.Lerp(new Color(1f, 0.55f, 0.5f), new Color(1f, 0.15f, 0.1f), pulse) : Color.white;
+        float pulse = urgent ? 0.5f + 0.5f * GameSettings.Wave(10f) : 0f;
+        text.color = urgent ? Color.Lerp(new Color(1f, 0.55f, 0.5f), new Color(1f, 0.15f, 0.1f), pulse)
+            : StoryMode.IsHard ? new Color(1f, 0.72f, 0.42f) : Color.white;
         text.transform.localScale = Vector3.one * (1f + 0.12f * pulse);
     }
 
@@ -117,20 +120,29 @@ public class OrderUIManager : MonoBehaviour
     // A strip of paper with an ink border, filled by a highlighter stroke, to match the tickets.
     private RectTransform MakeBar(Transform parent, Vector2 position, Vector2 size, int siblingIndex)
     {
-        var back = new GameObject("Bar", typeof(RectTransform), typeof(Image), typeof(Outline)).GetComponent<RectTransform>();
+        // Ink frame as a real image (an Outline effect all but vanishes once the HUD is scaled down),
+        // with the paper inset inside it.
+        var back = new GameObject("Bar", typeof(RectTransform), typeof(Image)).GetComponent<RectTransform>();
         back.SetParent(parent, false);
         back.SetSiblingIndex(siblingIndex);
         back.anchoredPosition = position;
-        back.sizeDelta = size;
+        back.sizeDelta = size + new Vector2(8f, 8f);
         var backImage = back.GetComponent<Image>();
-        backImage.color = goalBarPaperColor;
+        backImage.color = goalBarInkColor;
         backImage.raycastTarget = false;
-        var ink = back.GetComponent<Outline>();
-        ink.effectColor = goalBarInkColor;
-        ink.effectDistance = new Vector2(3f, 3f);
+
+        var paper = new GameObject("Paper", typeof(RectTransform), typeof(Image)).GetComponent<RectTransform>();
+        paper.SetParent(back, false);
+        paper.anchorMin = Vector2.zero;
+        paper.anchorMax = Vector2.one;
+        paper.offsetMin = new Vector2(4f, 4f);
+        paper.offsetMax = new Vector2(-4f, -4f);
+        var paperImage = paper.GetComponent<Image>();
+        paperImage.color = goalBarPaperColor;
+        paperImage.raycastTarget = false;
 
         var fill = new GameObject("Fill", typeof(RectTransform), typeof(Image)).GetComponent<RectTransform>();
-        fill.SetParent(back, false);
+        fill.SetParent(paper, false);
         fill.anchorMin = Vector2.zero;
         fill.anchorMax = Vector2.one;
         fill.offsetMin = new Vector2(4f, 3f);
@@ -175,6 +187,119 @@ public class OrderUIManager : MonoBehaviour
 
         for (int slot = 0; slot < 3; slot++)
             ShowCombo(slot, 1f);
+
+        RefreshLayout();
+        GameSettings.Changed += RefreshLayout;
+    }
+
+    private void OnDestroy() => GameSettings.Changed -= RefreshLayout;
+
+    // Settings option: order tickets along the top (default) or the bottom of the screen.
+    public static bool OrdersAtBottom
+    {
+        get => PlayerPrefs.GetInt("OrdersAtBottom", 0) == 1;
+        set
+        {
+            PlayerPrefs.SetInt("OrdersAtBottom", value ? 1 : 0);
+            PlayerPrefs.Save();
+            Instance?.RefreshLayout();
+        }
+    }
+
+    public void RefreshLayout()
+    {
+        PlaceOrders();
+        ApplyHudScale();
+    }
+
+    // ---- UI Scale: the HUD roots scale around the screen centre, then each widget is nudged so its
+    // outer edge stays where it was (big HUD doesn't run off screen, small HUD still hugs the edges).
+    // Widgets keep their own localScale, which pop/pulse animations own. ----
+
+    private readonly System.Collections.Generic.Dictionary<RectTransform, Vector2> hudBase =
+        new System.Collections.Generic.Dictionary<RectTransform, Vector2>();
+    private Transform[] hudRoots;
+    private Vector3[] hudRootScales;
+
+    private Vector2 HudBase(RectTransform r)
+    {
+        if (!hudBase.TryGetValue(r, out Vector2 b))
+            hudBase[r] = b = r.anchoredPosition;
+        return b;
+    }
+
+    private void ApplyHudScale()
+    {
+        if (hudRoots == null)
+        {
+            VersusUIManager v = FindFirstObjectByType<VersusUIManager>(FindObjectsInactive.Include);
+            hudRoots = new[] { normalGameplayPanel != null ? normalGameplayPanel.transform : null,
+                               v != null && v.versusPanel != null ? v.versusPanel.transform : null };
+            hudRootScales = System.Array.ConvertAll(hudRoots, r => r != null ? r.localScale : Vector3.one);
+        }
+
+        float s = GameSettings.HudScale;
+        for (int i = 0; i < hudRoots.Length; i++)
+        {
+            if (hudRoots[i] == null)
+                continue;
+            hudRoots[i].localScale = hudRootScales[i] * s;
+            // Half the screen in the root's own units (the HUD is laid out at 1080p and scaled into the canvas).
+            var canvasRect = (RectTransform)hudRoots[i].parent;
+            Vector2 half = canvasRect.rect.size * 0.5f / hudRootScales[i].x;
+            foreach (RectTransform child in hudRoots[i])
+            {
+                // Plain containers (no graphic of their own) hold the widgets; anything else is a widget.
+                if (child.GetComponent<Graphic>() == null && child.childCount > 0)
+                    foreach (RectTransform w in child)
+                        FitWidget(w, child, s, half);
+                else
+                    FitWidget(child, null, s, half);
+            }
+        }
+    }
+
+    // Each widget scales about the screen corner (or edge middle) it sits nearest, so a corner's cluster
+    // grows or shrinks as one picture: neighbours keep their gaps and nothing runs off screen.
+    private void FitWidget(RectTransform w, RectTransform group, float s, Vector2 half)
+    {
+        Vector2 g = group != null ? group.anchoredPosition : Vector2.zero;
+        Vector2 p = g + HudBase(w);
+        Vector2 side = new Vector2(Mathf.Abs(p.x) > 200f ? Mathf.Sign(p.x) : 0f, Mathf.Abs(p.y) > 150f ? Mathf.Sign(p.y) : 0f);
+        Vector2 corner = Vector2.Scale(side, half);
+        Vector2 target = corner + (p - corner) * s;
+        w.anchoredPosition = target / s - g;
+    }
+
+    private RectTransform[] orderRows;
+    private float[] orderRowsY;
+
+    // Bottom = each row (tickets, their timers; normal and versus) mirrored across the screen's middle,
+    // so timers that hang under the tickets at the top sit above them at the bottom.
+    private void PlaceOrders()
+    {
+        if (orderRows == null)
+        {
+            VersusUIManager v = FindFirstObjectByType<VersusUIManager>(FindObjectsInactive.Include);
+            Component[] firsts =
+            {
+                order1Image, order1TimerText, player1Order1TimerText, player2Order1TimerText,
+                v != null ? v.p1Order1Image : null, v != null ? v.p2Order1Image : null
+            };
+            orderRows = System.Array.ConvertAll(firsts, c => c != null ? (RectTransform)c.transform.parent : null);
+            orderRowsY = System.Array.ConvertAll(orderRows, r => r != null ? r.anchoredPosition.y : 0f);
+        }
+
+        bool bottom = OrdersAtBottom;
+        for (int i = 0; i < orderRows.Length; i++)
+        {
+            RectTransform row = orderRows[i];
+            if (row == null || row.childCount == 0)
+                continue;
+            float childY = HudBase((RectTransform)row.GetChild(0)).y;
+            float y = bottom ? -orderRowsY[i] - 2f * childY : orderRowsY[i];
+            row.anchoredPosition = new Vector2(row.anchoredPosition.x, y);
+        }
     }
 
     public void ShowCountdown(float remaining)
@@ -205,7 +330,21 @@ public class OrderUIManager : MonoBehaviour
         }
     }
 
-    private void HideCountdown()
+    // End of round: reuses the countdown text for a big "TIME'S UP!".
+    public void ShowFinishCall(string text)
+    {
+        if (countdownText == null)
+            return;
+
+        CancelInvoke(nameof(HideCountdown));
+        countdownText.gameObject.SetActive(true);
+        countdownText.text = "<size=35%>" + text + "</size>"; // the font is sized for a single digit
+        countdownText.color = new Color(1f, 0.85f, 0.25f);
+        StartCoroutine(VisualFx.Pop(countdownText.transform, 1.8f, 0.3f));
+        AudioManager.Instance?.PlayGoHorn();
+    }
+
+    public void HideCountdown()
     {
         lastCountdownText = null;
 
@@ -507,13 +646,13 @@ public class OrderUIManager : MonoBehaviour
                 ? 1f - Mathf.Clamp01(order.timer / patienceWobbleSeconds)
                 : 0f;
 
-            ticket.rectTransform.localRotation = Quaternion.Euler(0f, 0f, Mathf.Sin(Time.time * 18f) * 6f * urgency);
+            ticket.rectTransform.localRotation = Quaternion.Euler(0f, 0f, GameSettings.Wave(18f) * 6f * urgency);
 
             // Reddens over twice the wobble window, pulsing harder as it runs out.
             float heat = order != null && !order.IsServed() && ticket.enabled
                 ? 1f - Mathf.Clamp01(order.timer / (patienceWobbleSeconds * 2f))
                 : 0f;
-            float pulse = 0.75f + 0.25f * Mathf.Sin(Time.time * (6f + 10f * heat));
+            float pulse = 0.75f + 0.25f * GameSettings.Wave(6f + 10f * heat);
             ticket.color = Color.Lerp(Color.white, urgentTicketColor, heat * pulse);
         }
     }
@@ -542,7 +681,7 @@ public class OrderUIManager : MonoBehaviour
                 {
                     int timerDisplayValue = Mathf.CeilToInt(Mathf.Max(0, queue[i].timer));
                     timerTexts[i].text = Num(timerDisplayValue);
-                    timerTexts[i].color = queue[i].timer <= 10f ? Color.red : Color.white;
+                    timerTexts[i].color = TimerColor(queue[i]);
                 }
             }
             else
@@ -580,6 +719,10 @@ public class OrderUIManager : MonoBehaviour
     private static string Num(int n) =>
         n >= 0 && n < numberStrings.Length ? numberStrings[n] ??= n.ToString() : n.ToString();
 
+    // Red when nearly out of time, otherwise VIP gold / Hasty orange so special customers stand out on the ticket.
+    private static Color TimerColor(QueuedOrder order) =>
+        order.timer <= 10f ? Color.red : CustomerQueue.KindColor(order.kind) ?? Color.white;
+
     private void UpdateTimerTexts(System.Collections.Generic.List<QueuedOrder> queue, TextMeshProUGUI[] timerTexts)
     {
         for (int i = 0; i < 3; i++)
@@ -590,7 +733,7 @@ public class OrderUIManager : MonoBehaviour
             if (i < queue.Count && queue[i] != null)
             {
                 timerTexts[i].text = Num(Mathf.CeilToInt(Mathf.Max(0, queue[i].timer)));
-                timerTexts[i].color = queue[i].timer <= 10f ? Color.red : Color.white;
+                timerTexts[i].color = TimerColor(queue[i]);
             }
             else
             {
@@ -686,6 +829,8 @@ public class OrderUIManager : MonoBehaviour
             OrderItemType.ChocolateDonut => chocolateDonutSprite,
             OrderItemType.StrawberryDonut => strawberryDonutSprite,
             OrderItemType.GalaxyDonut => galaxyDonutSprite,
+            OrderItemType.OnionRings => onionRingsSprite,
+            OrderItemType.Meatballs => meatballsSprite,
             _ => null
         };
     }
@@ -752,7 +897,110 @@ public class OrderUIManager : MonoBehaviour
         SetBar(goalBar, barEnd > 0f ? money / barEnd : 0f, quota > 0f && money >= quota ? new Color(0.55f, 1f, 0.5f) : goalBarColor);
 
         if (StoryMode.IsActive && quota > 0f)
+        {
             UpdateGoalStars(money / quota);
+            UpdateBonusTracker();
+        }
+    }
+
+    [Header("Hard Mode")]
+    public Sprite hardStampSprite;
+    private Image hardHudStamp;
+
+    // Red ticket edges and a HARD stamp under the timer, so the mode is obvious during play.
+    public void SetHardLook(bool hard)
+    {
+        foreach (Image ticket in new[] { order1Image, order2Image, order3Image })
+        {
+            if (ticket == null)
+                continue;
+            if (!ticket.TryGetComponent(out Outline edge))
+            {
+                if (!hard)
+                    continue;
+                edge = ticket.gameObject.AddComponent<Outline>();
+                edge.effectColor = new Color(0.78f, 0.2f, 0.29f);
+                edge.effectDistance = new Vector2(5f, -5f);
+            }
+            edge.enabled = hard;
+        }
+
+        if (hard && hardHudStamp == null && hardStampSprite != null && timerText != null)
+        {
+            hardHudStamp = new GameObject("Hard Stamp", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+            RectTransform r = hardHudStamp.rectTransform;
+            r.SetParent(timerText.transform.parent, false);
+            r.anchoredPosition = HudBase(timerText.rectTransform) + new Vector2(0f, -96f);
+            r.sizeDelta = new Vector2(175f, 70f);
+            r.localRotation = Quaternion.Euler(0f, 0f, -6f);
+            hardHudStamp.sprite = hardStampSprite;
+            hardHudStamp.raycastTarget = false;
+            ApplyHudScale(); // fit the new stamp like the rest
+        }
+
+        if (hardHudStamp != null)
+            hardHudStamp.gameObject.SetActive(hard);
+    }
+
+    private TextMeshProUGUI bonusTracker;
+    private OrderManager.RoundStats trackedStats;
+    private int trackedChapter = -1, trackedState = -1; // 0 = going, 1 = done, 2 = lost
+
+    // Live progress on the chapter's bonus challenge, under the star bar.
+    private void UpdateBonusTracker()
+    {
+        OrderManager om = OrderManager.Instance;
+        if (goalBar == null || om == null || om.state != OrderManager.GameState.Playing)
+            return;
+
+        if (bonusTracker == null)
+        {
+            bonusTracker = new GameObject("Bonus Tracker", typeof(RectTransform)).AddComponent<TextMeshProUGUI>();
+            RectTransform r = bonusTracker.rectTransform;
+            r.SetParent(goalBar.parent, false);
+            r.anchorMin = r.anchorMax = r.pivot = new Vector2(1f, 0f);
+            r.pivot = new Vector2(1f, 1f);
+            r.anchoredPosition = new Vector2(0f, -48f); // under the ink frame
+            r.sizeDelta = new Vector2(620f, 46f);
+            bonusTracker.font = moneyText.font;
+            bonusTracker.fontSharedMaterial = moneyText.fontSharedMaterial;
+            bonusTracker.fontSize = 32f;
+            bonusTracker.alignment = TextAlignmentOptions.MidlineRight;
+            bonusTracker.textWrappingMode = TextWrappingModes.NoWrap;
+            bonusTracker.raycastTarget = false;
+        }
+
+        OrderManager.RoundStats s = om.GetStats(0);
+        if (trackedState >= 0 && trackedChapter == StoryMode.CurrentIndex && s.served == trackedStats.served
+            && s.missed == trackedStats.missed && s.bestCombo == trackedStats.bestCombo && s.tips == trackedStats.tips)
+            return;
+
+        StoryMode.Chapter chapter = StoryMode.Current;
+        bool passed = chapter.passed(s);
+        int state = chapter.canFail ? (passed ? 0 : 2) : (passed ? 1 : 0);
+        bool sameRound = trackedChapter == StoryMode.CurrentIndex && trackedState >= 0;
+
+        bonusTracker.text = state == 1 ? "Bonus star earned!"
+            : state == 2 ? "Bonus lost: " + chapter.progress(s)
+            : "Bonus: " + chapter.progress(s);
+        bonusTracker.color = state == 1 ? new Color(0.55f, 1f, 0.5f) : state == 2 ? new Color(1f, 0.45f, 0.4f) : Color.white;
+
+        if (sameRound && state != trackedState)
+        {
+            if (state == 1)
+            {
+                StartCoroutine(VisualFx.Pop(bonusTracker.transform, 1.6f, 0.3f));
+                AudioManager.Instance?.PlayStoryStarSFX(2);
+            }
+            else if (state == 2)
+            {
+                StartCoroutine(VisualFx.Shake(bonusTracker.rectTransform, 10f, 0.35f));
+            }
+        }
+
+        trackedStats = s;
+        trackedChapter = StoryMode.CurrentIndex;
+        trackedState = state;
     }
 
     private static readonly float[] StarMarks = { 1f, StoryMode.TwoStarRatio, StoryMode.ThreeStarRatio };
@@ -775,7 +1023,7 @@ public class OrderUIManager : MonoBehaviour
                 r.SetParent(goalBar.parent, false);
                 r.anchorMin = r.anchorMax = new Vector2(StarMarks[i] / StoryMode.ThreeStarRatio, 0f);
                 r.pivot = new Vector2(1f, 1f); // right edge on the mark, so the last star stays on screen
-                r.anchoredPosition = new Vector2(0f, -5f);
+                r.anchoredPosition = new Vector2(0f, -9f); // just under the ink frame
                 r.sizeDelta = new Vector2(36f, 36f);
                 star.sprite = score.starImages[0].sprite;
                 star.preserveAspect = true;

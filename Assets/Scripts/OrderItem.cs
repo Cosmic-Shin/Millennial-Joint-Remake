@@ -17,7 +17,9 @@ public enum OrderItemType
     ShrimpTempura,
     ChocolateDonut,
     StrawberryDonut,
-    GalaxyDonut
+    GalaxyDonut,
+    OnionRings,
+    Meatballs
 }
 
 [Serializable]
@@ -40,6 +42,8 @@ public class OrderItem
         if (type == OrderItemType.Fries) return item.IsPlate && item.IsCompleteFries;
         if (type == OrderItemType.ChiliDog) return item.IsPlate && item.IsCompleteChiliDog;
         if (type == OrderItemType.ShrimpTempura) return item.IsPlate && item.IsCompleteTempura;
+        if (type == OrderItemType.OnionRings) return item.IsCompleteOnionRings;
+        if (type == OrderItemType.Meatballs) return item.IsCompleteMeatballs;
         if (type == OrderItemType.ChocolateDonut) return item.IsCompleteDonut && item.donutGlaze == DonutGlaze.Chocolate;
         if (type == OrderItemType.StrawberryDonut) return item.IsCompleteDonut && item.donutGlaze == DonutGlaze.Strawberry;
         if (type == OrderItemType.GalaxyDonut) return item.IsCompleteDonut && item.donutGlaze == DonutGlaze.Galaxy;
@@ -76,6 +80,8 @@ public class OrderItem
             OrderItemType.ChocolateDonut => "Chocolate Donut",
             OrderItemType.StrawberryDonut => "Strawberry Donut",
             OrderItemType.GalaxyDonut => "Galaxy Donut",
+            OrderItemType.OnionRings => "Onion Rings",
+            OrderItemType.Meatballs => "Meatballs",
             _ => "Unknown"
         };
     }

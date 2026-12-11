@@ -62,6 +62,14 @@ public class ItemPrefabRegistry : MonoBehaviour
     public GameObject plateStrawberryDonutPrefab;
     public GameObject plateGalaxyDonutPrefab;
 
+    [Header("Onion Rings & Meatballs")]
+    public GameObject rawOnionRingsPrefab;
+    public GameObject cookedOnionRingsPrefab;
+    public GameObject plateOnionRingsPrefab;
+    public GameObject rawMeatballsPrefab;
+    public GameObject cookedMeatballsPrefab;
+    public GameObject plateMeatballsPrefab;
+
     private Dictionary<ItemType, GameObject> simplePrefabLookup;
     private Dictionary<string, GameObject> platePrefabLookup;
 
@@ -100,7 +108,11 @@ public class ItemPrefabRegistry : MonoBehaviour
             { ItemType.ShrimpRaw, rawShrimpPrefab },
             { ItemType.ShrimpCooked, cookedShrimpPrefab },
             { ItemType.DonutRaw, rawDonutPrefab },
-            { ItemType.DonutCooked, cookedDonutPrefab }
+            { ItemType.DonutCooked, cookedDonutPrefab },
+            { ItemType.OnionRingsRaw, rawOnionRingsPrefab },
+            { ItemType.OnionRingsCooked, cookedOnionRingsPrefab },
+            { ItemType.MeatballsRaw, rawMeatballsPrefab },
+            { ItemType.MeatballsCooked, cookedMeatballsPrefab }
         };
 
         platePrefabLookup = new Dictionary<string, GameObject>
@@ -157,6 +169,8 @@ public class ItemPrefabRegistry : MonoBehaviour
             OrderItemType.ChocolateDonut => plateChocolateDonutPrefab,
             OrderItemType.StrawberryDonut => plateStrawberryDonutPrefab,
             OrderItemType.GalaxyDonut => plateGalaxyDonutPrefab,
+            OrderItemType.OnionRings => plateOnionRingsPrefab,
+            OrderItemType.Meatballs => plateMeatballsPrefab,
             _ => null
         };
     }
@@ -175,6 +189,12 @@ public class ItemPrefabRegistry : MonoBehaviour
     {
         if (itemData.plateHasShrimp)
             return plateTempuraPrefab;
+
+        if (itemData.plateHasOnionRings)
+            return plateOnionRingsPrefab;
+
+        if (itemData.plateHasMeatballs)
+            return plateMeatballsPrefab;
 
         if (itemData.plateHasDonut)
             return itemData.donutGlaze switch

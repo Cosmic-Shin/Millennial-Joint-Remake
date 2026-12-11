@@ -3,7 +3,7 @@ using UnityEngine;
 [RequireComponent(typeof(CanvasGroup))]
 public class PanelFadeIn : MonoBehaviour
 {
-    public float duration = 0.25f;
+    public float duration = 0.3f;
     [Tooltip("Show the MenuBackdrop behind this panel so the map doesn't show while it fades in")]
     public bool useBackdrop = true;
 

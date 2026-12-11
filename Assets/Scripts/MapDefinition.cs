@@ -1,6 +1,6 @@
 using UnityEngine;
 
-[CreateAssetMenu(menuName = "Millennial Joint/Map")]
+[CreateAssetMenu(menuName = "Big Bang Burgers/Map")]
 public class MapDefinition : ScriptableObject
 {
     public string displayName;

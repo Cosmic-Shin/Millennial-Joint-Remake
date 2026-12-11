@@ -64,6 +64,8 @@ public class VersusUIManager : MonoBehaviour
     public Sprite chocolateDonutSprite;
     public Sprite strawberryDonutSprite;
     public Sprite galaxyDonutSprite;
+    public Sprite onionRingsSprite;
+    public Sprite meatballsSprite;
 
     private void Awake()
     {
@@ -204,6 +206,8 @@ public class VersusUIManager : MonoBehaviour
             OrderItemType.ChocolateDonut => chocolateDonutSprite,
             OrderItemType.StrawberryDonut => strawberryDonutSprite,
             OrderItemType.GalaxyDonut => galaxyDonutSprite,
+            OrderItemType.OnionRings => onionRingsSprite,
+            OrderItemType.Meatballs => meatballsSprite,
             _ => null
         };
     }
@@ -253,6 +257,8 @@ public class VersusUIManager : MonoBehaviour
         {
             Color winnerColor = p1 > p2 ? player1Color : p2 > p1 ? player2Color : Color.yellow;
             StartCoroutine(VisualFx.Confetti((RectTransform)versusEndPanel.transform, winnerColor));
+            if (p1 != p2)
+                AudioManager.Instance?.PlayChapterClearSFX();
         }
     }
 

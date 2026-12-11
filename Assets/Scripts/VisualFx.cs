@@ -37,11 +37,15 @@ public static class VisualFx
 
     public static IEnumerator FadeIn(CanvasGroup group, Transform scaleTarget, Vector3 baseScale, float time)
     {
+        // Opaque within the first third (a long see-through crossfade looks muddy over the starfield),
+        // while the scale pops up from 90% with a small ease-out-back overshoot.
         for (float e = 0f; e < time && group != null; e += Time.unscaledDeltaTime)
         {
             float k = e / time;
-            group.alpha = k;
-            scaleTarget.localScale = baseScale * Mathf.Lerp(0.96f, 1f, k);
+            group.alpha = Mathf.Clamp01(k * 3f);
+            float x = k - 1f, s = 1.6f;
+            float ease = 1f + (s + 1f) * x * x * x + s * x * x;
+            scaleTarget.localScale = baseScale * Mathf.LerpUnclamped(0.9f, 1f, ease);
             yield return null;
         }
 
@@ -154,14 +158,21 @@ public static class VisualFx
         float halfWidth = area.width * 0.5f * toParent;
         float top = area.height * 0.5f * toParent;
 
+        // Doodled stars, ticket scraps and tiny food: white with ink lines, so the palette tints them.
+        Sprite[] doodles = Resources.LoadAll<Sprite>("Confetti");
+
         for (int i = 0; i < count; i++)
         {
             var go = new GameObject("Confetti", typeof(RectTransform));
             go.transform.SetParent(parent, false);
             var rect = (RectTransform)go.transform;
-            rect.sizeDelta = new Vector2(Random.Range(14f, 26f), Random.Range(8f, 16f));
+            float size = Random.Range(34f, 62f);
+            rect.sizeDelta = doodles.Length > 0 ? new Vector2(size, size) : new Vector2(Random.Range(14f, 26f), Random.Range(8f, 16f));
+            rect.localRotation = Quaternion.Euler(0f, 0f, Random.Range(0f, 360f));
             rect.anchoredPosition = new Vector2(Random.Range(-halfWidth, halfWidth), top + Random.Range(0f, 400f));
             var img = go.AddComponent<Image>();
+            if (doodles.Length > 0)
+                img.sprite = doodles[Random.Range(0, doodles.Length)];
             img.color = palette[Random.Range(0, palette.Length)];
             img.raycastTarget = false;
             pieces.Add((rect, img, new Vector2(Random.Range(-60f, 60f), -Random.Range(250f, 450f)), Random.Range(-360f, 360f)));
